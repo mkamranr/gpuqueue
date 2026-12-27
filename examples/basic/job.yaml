@@ -1,0 +1,29 @@
+# gpuqueue submit examples/basic/job.yaml
+name: basic-example
+
+# A list of arguments; no shell is involved.
+command:
+  - python3
+  - -c
+  - import os; print("Running on", os.environ["CUDA_VISIBLE_DEVICES"])
+
+# Absolute, on the daemon's machine. Without it, the job starts in the home directory of the
+# daemon's user.
+working_dir: /tmp
+
+resources:
+  gpu: auto        # or an index, a UUID, or a list of those
+  vram_gb: 1
+  exclusive: false
+
+priority: normal   # low, normal, high, critical
+
+execution:
+  timeout_seconds: 60
+  retries: 1
+
+environment:
+  PYTHONUNBUFFERED: "1"   # Quote numbers: values must be strings.
+
+metadata:
+  application: example

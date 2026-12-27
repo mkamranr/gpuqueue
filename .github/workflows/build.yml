@@ -1,0 +1,46 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "uv>=0.5,<1"
+      - run: uv build
+      # Migrations are data as much as code, so prove the wheel can create a database by itself.
+      - name: Smoke-test the wheel outside the source tree
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          venv/bin/gpuqueue version
+          venv/bin/python -c "
+          from gpuqueue.config import DatabaseConfig
+          from gpuqueue.database import Database
+          database = Database(DatabaseConfig(url='sqlite:///$RUNNER_TEMP/smoke.db'))
+          database.migrate()
+          database.check()
+          "
+
+  # Without a GPU, this proves that the image builds and that the daemon runs as locked down as
+  # docker-compose.yml makes it. It says nothing about access to GPUs.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/Dockerfile -t gpuqueue .
+      - run: >-
+          docker run -d --name daemon --init --read-only --tmpfs /tmp --cap-drop ALL
+          --security-opt no-new-privileges -v data:/data gpuqueue
+      - run: timeout 60 sh -c 'until docker exec daemon gpuqueue status; do sleep 1; done'
+      - run: docker exec daemon gpuqueue submit --vram 1 -- true
+      - run: docker logs daemon
+        if: always()

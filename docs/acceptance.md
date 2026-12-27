@@ -1,0 +1,31 @@
+# Acceptance
+
+`scripts/acceptance.py` runs the release scenario against a real daemon with temporary data: two jobs that cannot run
+together, waiting, output, progress, cancellation with a child that ignores SIGTERM, restart, and `kill -9`. The jobs allocate
+GPU memory through the NVIDIA driver, and the script checks that they ran on the assigned GPU and that telemetry saw the
+memory.
+
+```bash
+uv run python scripts/acceptance.py
+```
+
+It needs about 2.5 GB of free GPU memory and changes nothing outside its temporary directory.
+
+## Results
+
+| Version | Hardware | Result |
+| --- | --- | --- |
+| 0.1.0rc1 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
+| 0.1.0rc1 | Real NVIDIA GPU | **Not yet run** |
+
+Version 0.1.0 must not be released before the second row has passed.
+
+## Release criteria
+
+| Criterion | State |
+| --- | --- |
+| Fresh installation works | Wheel and Docker image, tested without a GPU |
+| Quickstart is reproducible | Yes, without a GPU |
+| A test on a real NVIDIA GPU | **Open** |
+| Continuous integration is green | **Open**: the workflows have never run on GitHub |
+| systemd unit | Syntax checked only; never run as a service |

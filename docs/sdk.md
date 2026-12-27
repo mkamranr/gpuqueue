@@ -1,0 +1,110 @@
+# Python SDK
+
+A thin, typed client for the [REST API](api.md). It never runs or schedules anything itself.
+
+```python
+from gpuqueue import GPUQueue
+
+with GPUQueue() as queue:
+    job = queue.submit(
+        command=["python", "generate.py"],
+        working_dir="/workspace/project",
+        name="video-generation",
+        vram_gb=12,
+    )
+    result = queue.wait(job.id, timeout=3600)
+    print(result.status)
+    print(queue.get_logs(job.id, tail=20).text)
+```
+
+`command` is a list, not a shell string. It and `working_dir` refer to the daemon's machine.
+
+Runnable examples are in [`examples/`](../examples).
+
+## Connecting
+
+| Argument | Default |
+| --- | --- |
+| `endpoint` | `$GPUQUEUE_ENDPOINT`, else `http://127.0.0.1:8765` |
+| `api_key` | `$GPUQUEUE_API_KEY` |
+| `connect_timeout`, `read_timeout` | 5 and 30 seconds |
+| `read_retries` | 2 |
+
+The daemon creates its key on first start:
+
+```bash
+export GPUQUEUE_API_KEY="$(cat ~/.local/share/gpuqueue/api_key)"
+```
+
+- Reuse one client, which threads may share, and close it with `close()` or a `with` block.
+- For a daemon on another machine, use `https://` through a TLS proxy, or an SSH tunnel. With plain `http://`, the
+  key can be read on the network.
+- Proxy settings such as `HTTP_PROXY` are ignored for a daemon on this machine, so that the key stays on it.
+
+## Methods
+
+| Jobs | |
+| --- | --- |
+| `submit(command, ...)` | Returns a receipt with `id`, `status`, and `created_at` |
+| `get_job(id)`, `list_jobs(...)` | Details of one job; a page of jobs, newest first |
+| `wait(id, timeout=None, poll_interval=2)` | Polls until the job is over |
+| `cancel(id)`, `retry(id)` | Return a receipt |
+| `get_logs(id, ...)`, `get_events(id, ...)` | Output; history, including why a job is waiting |
+
+| GPUs and system | |
+| --- | --- |
+| `list_gpus()`, `get_gpu(uuid)` | Telemetry and reservations |
+| `enable_gpu(uuid)`, `disable_gpu(uuid)` | Allow or stop new jobs on a GPU |
+| `health()`, `version()`, `system_info()`, `system_metrics()` | `health()` needs no key |
+
+### Waiting
+
+`wait` returns the job **whether or not it succeeded**, so check `status`. After `timeout` seconds it raises
+`WaitTimeoutError`, which is also a `TimeoutError`; the job keeps running. `submit(timeout_seconds=...)` is different: it
+limits how long the job may run.
+
+### Following output
+
+```python
+offset = 0
+while True:
+    over = queue.get_job(job.id).status.is_terminal
+    while (chunk := queue.get_logs(job.id, offset=offset)).text:
+        print(chunk.text, end="", flush=True)
+        offset = chunk.next_offset
+    if over:
+        break
+    time.sleep(1)
+```
+
+## Errors
+
+Import them from `gpuqueue.sdk`. All derive from `GPUQueueClientError`.
+
+| Error | Meaning |
+| --- | --- |
+| `APIConnectionError` | The daemon could not be reached, or the connection broke |
+| `APITimeoutError` | It did not answer in time (an `APIConnectionError`) |
+| `InvalidRequestError` | The request is invalid or against server policy |
+| `AuthenticationError`, `NotFoundError`, `ConflictError`, `ServerError` | 401, 404, 409, 5xx |
+| `InvalidResponseError` | The answer did not come from a compatible daemon |
+| `WaitTimeoutError` | `wait` ran out of time |
+
+The errors for HTTP statuses derive from `APIError` and have `status_code`, `code`, `message`, and `details`.
+Impossible arguments, such as a string as `command`, raise `TypeError` or `ValueError`.
+
+### Repeated requests
+
+Requests that only read are repeated automatically if the connection fails or the answer is 502, 503, or 504. Requests that
+change something **never** are, because they may have taken effect. To repeat a submission safely, give it an
+`idempotency_key`:
+
+```python
+key = str(uuid.uuid4())
+for _ in range(3):
+    try:
+        job = queue.submit(["python", "train.py"], vram_gb=8, idempotency_key=key)
+        break
+    except APIConnectionError:
+        time.sleep(5)
+```

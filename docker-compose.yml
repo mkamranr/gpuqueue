@@ -1,0 +1,39 @@
+# docker compose up -d --build
+#
+# Needs the NVIDIA driver and the NVIDIA Container Toolkit on the host; see docs/installation.md.
+services:
+  gpuqueue:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: gpuqueue
+    restart: unless-stopped
+    # Reaps the processes that jobs leave behind.
+    init: true
+    # Longer than execution.termination_grace_seconds, so that jobs can end cleanly.
+    stop_grace_period: 30s
+    ports:
+      # This machine only. Put a TLS proxy in front before allowing others.
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - data:/data
+      # Projects and models that jobs need, for example:
+      # - /srv/projects:/srv/projects
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # PyTorch data loaders exchange tensors through shared memory, of which the default is 64 MB.
+    shm_size: 8gb
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

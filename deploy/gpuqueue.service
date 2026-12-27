@@ -1,0 +1,32 @@
+# systemd unit for a native installation; see docs/installation.md.
+[Unit]
+Description=GPUQueue GPU workload scheduler
+After=network.target nvidia-persistenced.service
+
+[Service]
+User=gpuqueue
+Group=gpuqueue
+StateDirectory=gpuqueue
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/gpuqueue
+Environment=HOME=/var/lib/gpuqueue
+ExecStart=/opt/gpuqueue/bin/gpuqueue serve
+Restart=on-failure
+RestartSec=5
+
+# The daemon stops its own jobs. Whatever is left after that is killed. Must be longer than
+# execution.termination_grace_seconds.
+KillMode=mixed
+TimeoutStopSec=60
+
+# These also apply to jobs. Do not add PrivateDevices, which hides the GPUs, or
+# MemoryDenyWriteExecute, which breaks CUDA and compilers.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

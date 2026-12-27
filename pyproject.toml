@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gpuqueue"
+dynamic = ["version"]
+description = "Open-source, self-hosted GPU workload scheduling for Python applications on Linux/NVIDIA hardware."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["gpu", "scheduler", "queue", "cuda", "nvidia"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+dependencies = [
+  "alembic>=1.13,<2",
+  "fastapi>=0.115,<1",
+  "httpx>=0.27,<1",
+  "nvidia-ml-py>=12.560,<14",
+  "pydantic>=2.9,<3",
+  "pyyaml>=6.0.2,<7",
+  "sqlalchemy>=2.0.36,<2.1",
+  "structlog>=24.4,<27",
+  "typer>=0.12,<1",
+  "uvicorn>=0.32,<1",
+]
+
+[project.scripts]
+gpuqueue = "gpuqueue.cli.main:main"
+
+[dependency-groups]
+dev = [
+  "httpx2>=2,<3",
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "types-pyyaml>=6.0.12",
+]
+
+[tool.hatch.version]
+path = "gpuqueue/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["gpuqueue"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PT", "DTZ", "C4", "TID"]
+
+[tool.ruff.lint.per-file-ignores]
+# PT012: a failing unit of work is one logical statement spread over a with block.
+"tests/**" = ["S101", "S603", "PT012"]
+"examples/**" = ["S310"]
+"scripts/**" = ["S603"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["gpuqueue", "tests", "examples", "scripts"]
+exclude = ["^examples/pytorch/"]  # PyTorch is not a dependency.
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "pynvml"
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+markers = ["nvidia: needs a real NVIDIA GPU; skipped when none is present"]
