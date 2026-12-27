@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from gpuqueue import __version__
 from gpuqueue.cli import config as config_commands
 from gpuqueue.cli import gpu as gpu_commands
+from gpuqueue.cli import integrations
 from gpuqueue.cli import jobs as job_commands
 from gpuqueue.cli.submit import SubmitCommand, submit
 from gpuqueue.cli.support import (
@@ -34,6 +35,9 @@ app.command(cls=SubmitCommand)(submit)
 app.add_typer(job_commands.app, name="jobs")
 app.add_typer(gpu_commands.app, name="gpu")
 app.add_typer(config_commands.app, name="config")
+app.command(cls=integrations.ComfyUICommand)(integrations.comfyui)
+app.command(cls=integrations.WithServerCommand)(integrations.with_server)
+app.command()(integrations.mcp)
 
 
 class _Status(BaseModel):

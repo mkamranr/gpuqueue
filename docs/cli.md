@@ -20,6 +20,9 @@ gpuqueue jobs logs --follow JOB_ID
 | `jobs events ID` | Its history, including why it is waiting |
 | `gpu list`, `gpu inspect UUID` | Telemetry and reservations |
 | `gpu enable UUID`, `gpu disable UUID` | Allow or stop new jobs on a GPU |
+| `comfyui WORKFLOW...` | Run ComfyUI workflows, [inside a job](integrations.md#comfyui) |
+| `with-server -- SERVER... -- CLIENT...` | Run a client against a server, [inside a job](integrations.md#model-servers) |
+| `mcp` | Serve [AI agents](integrations.md#ai-agents-mcp) |
 | `config show` | Print the effective configuration |
 | `version` | Print the version |
 
@@ -56,8 +59,8 @@ The key file is only used for the configured address, so its key is never sent a
 ## Scripting
 
 - Results go to stdout, errors and notes to stderr.
-- `--output json` (`-o json`) prints the same fields as the [REST API](api.md). It is available on all commands but `serve`
-  and `jobs logs`, which prints the output as it was captured.
+- `--output json` (`-o json`) prints the same fields as the [REST API](api.md). It is available on all commands but `serve`,
+  the three [integrations](integrations.md), and `jobs logs`, which prints the output as it was captured.
 - Text output is for people and may change.
 
 | Exit code | Meaning |

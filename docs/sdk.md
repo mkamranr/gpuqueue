@@ -49,6 +49,7 @@ export GPUQUEUE_API_KEY="$(cat ~/.local/share/gpuqueue/api_key)"
 | `get_job(id)`, `list_jobs(...)` | Details of one job; a page of jobs, newest first |
 | `wait(id, timeout=None, poll_interval=2)` | Polls until the job is over |
 | `cancel(id)`, `retry(id)` | Return a receipt |
+| `queue(limit=100)` | Which jobs hold a GPU, which wait, and why |
 | `get_logs(id, ...)`, `get_events(id, ...)` | Output; history, including why a job is waiting |
 
 | GPUs and system | |

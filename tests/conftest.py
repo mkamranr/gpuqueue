@@ -6,8 +6,15 @@ from pathlib import Path
 import pytest
 
 from gpuqueue.api.dependencies import Components
-from gpuqueue.config import DatabaseConfig, ExecutionConfig, GPUConfig, Settings
-from gpuqueue.core import GPUManager, JobManager, ProgressTokens
+from gpuqueue.config import DatabaseConfig, ExecutionConfig, GPUConfig, SchedulerConfig, Settings
+from gpuqueue.core import (
+    GPUManager,
+    JobManager,
+    ProgressTokens,
+    QueueView,
+    ResourceManager,
+    StatisticsReader,
+)
 from gpuqueue.database import Database
 from gpuqueue.execution import LogStore
 from gpuqueue.hardware.discovery import DeviceRegistry
@@ -109,6 +116,7 @@ def components(
     database: Database,
     telemetry: TelemetryCollector,
     job_manager: JobManager,
+    clock: ManualClock,
     tmp_path: Path,
 ) -> Components:
     """What the API runs on, without any background activity."""
@@ -118,6 +126,14 @@ def components(
         telemetry=telemetry,
         jobs=job_manager,
         gpus=GPUManager(database),
+        queue=QueueView(
+            database,
+            telemetry=telemetry.state,
+            resources=ResourceManager(GPUConfig()),
+            config=SchedulerConfig(),
+            clock=clock.utc,
+        ),
+        statistics=StatisticsReader(database, clock=clock.utc),
         logs=LogStore(tmp_path / "logs", max_bytes=1000),
         metrics=RuntimeMetrics(started_at=NOW),
         active_attempts=lambda: 0,

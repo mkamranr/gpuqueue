@@ -13,8 +13,10 @@ Each attempt runs as a process in its own session, watched by one thread of the 
 - **GPU:** `CUDA_VISIBLE_DEVICES` is set to the UUID of the assigned GPU. The job sees only that GPU, and
   sees it as **device 0** (`cuda:0`), whatever its real index.
 - **Identity:** `GPUQUEUE_JOB_ID` and `GPUQUEUE_ATTEMPT_ID`.
+- **Memory:** `GPUQUEUE_RESERVED_MEMORY_MB` is what the job declared, if it did.
 - **Progress:** `GPUQUEUE_PROGRESS_URL` and `GPUQUEUE_PROGRESS_TOKEN`, for
-  [reporting progress](api.md#reporting-progress). The daemon's API key is never passed on.
+  [reporting progress](api.md#reporting-progress), most easily with the
+  [helpers](integrations.md#python-and-pytorch). The daemon's API key is never passed on.
 
 Of the daemon's own environment, a job receives only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`,
 `TZ`, `TMPDIR`, `LD_LIBRARY_PATH`, `CUDA_HOME`, and `CUDA_PATH`. Everything else is withheld because it may be secret.

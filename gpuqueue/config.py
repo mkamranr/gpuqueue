@@ -67,6 +67,7 @@ class _Section(BaseModel):
 class ServerConfig(_Section):
     host: str = Field(default=DEFAULT_HOST, min_length=1)
     port: int = Field(default=DEFAULT_PORT, ge=1, le=65535)
+    dashboard_enabled: bool = True
 
     @property
     def local_url(self) -> str:

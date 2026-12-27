@@ -8,9 +8,10 @@ from typing import Protocol
 from fastapi import FastAPI
 
 from gpuqueue import __version__
+from gpuqueue.api.dashboard import install_dashboard
 from gpuqueue.api.dependencies import Components
 from gpuqueue.api.errors import install_error_handlers
-from gpuqueue.api.routes import gpus, health, jobs, system
+from gpuqueue.api.routes import gpus, health, jobs, queue, system
 from gpuqueue.api.schemas.common import ErrorResponse
 from gpuqueue.constants import API_PREFIX
 
@@ -61,8 +62,11 @@ def create_app(
         health.router,
         jobs.router,
         jobs.progress_router,
+        queue.router,
         gpus.router,
         system.router,
     ):
         app.include_router(router, prefix=API_PREFIX)
+    if components.settings.server.dashboard_enabled:
+        install_dashboard(app)
     return app

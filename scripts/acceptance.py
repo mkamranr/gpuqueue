@@ -4,7 +4,7 @@
 
 It starts its own daemon with temporary data, so it does not disturb an installed one, and runs
 small jobs that allocate GPU memory through the NVIDIA driver. No AI framework is needed. It takes
-about a minute and needs about 0.5 GB of free GPU memory besides the safety margin.
+about a minute and needs about 2.5 GB of free GPU memory.
 
 ``--no-cuda`` skips the allocation, to try the scenario without a usable GPU driver. That says
 nothing about real hardware, and the result says so.

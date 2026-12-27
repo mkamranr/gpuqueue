@@ -2,9 +2,10 @@
 
 import os
 import platform
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from gpuqueue import __version__
 from gpuqueue.api.auth import require_api_key
@@ -23,6 +24,7 @@ from gpuqueue.api.schemas.system import (
     RecoveryMetrics,
     ReservationMetrics,
     SchedulerMetrics,
+    StatisticsResponse,
     SystemInfoResponse,
     SystemMetricsResponse,
     VersionResponse,
@@ -103,3 +105,19 @@ def get_system_metrics(
         ),
         gpus=[GPUResponse.build(detail, state) for detail in details],
     )
+
+
+@router.get("/system/statistics")
+def get_statistics(
+    components: ComponentsDependency,
+    gpus: GPUManagerDependency,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+    utc_offset_minutes: Annotated[
+        int, Query(ge=-840, le=840, description="Decides when a day begins.")
+    ] = 0,
+) -> StatisticsResponse:
+    """Summarise past jobs, from the stored history. Unlike metrics, this survives restarts."""
+    statistics = components.statistics.read(
+        days=days, utc_offset=timedelta(minutes=utc_offset_minutes)
+    )
+    return StatisticsResponse.build(statistics, [detail.device.uuid for detail in gpus.list()])

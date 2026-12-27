@@ -12,7 +12,9 @@ GPUQueue is a modular monolith: one daemon, one database, clear internal boundar
 | `hardware` | Provider interface, NVIDIA provider, recording devices |
 | `telemetry` | Background sampling and snapshots |
 | `execution` | [Processes](execution.md): launch, supervision, logs, recovery |
+| `dashboard` | The built [dashboard](dashboard.md). Its source is in `frontend/`, and it uses only the REST API |
 | `metrics` | In-memory measurements since the daemon started |
+| `integrations` | [Helpers and runners](integrations.md) for use inside jobs, and the MCP server. The daemon does not use them |
 | `daemon` | Assembles everything and controls start and stop order |
 | `sdk` | [Python client](sdk.md). Uses only the REST API and imports nothing else from GPUQueue |
 

@@ -5,7 +5,7 @@ from enum import StrEnum
 import pytest
 from pydantic import BaseModel
 
-from gpuqueue.api.schemas import common, gpus, jobs, system
+from gpuqueue.api.schemas import common, gpus, jobs, queue, system
 from gpuqueue.domain import JobStatus, ResourceRequest
 from gpuqueue.domain.jobs import ExecutionPolicy
 from gpuqueue.sdk import models
@@ -28,6 +28,10 @@ PAIRS: list[tuple[type[BaseModel], type[BaseModel]]] = [
     (models.GPUReservations, gpus.GPUReservationsResponse),
     (models.GPU, gpus.GPUResponse),
     (_GPUList, gpus.GPUListResponse),
+    (models.AssignedJob, queue.AssignedJobResponse),
+    (models.Rejection, queue.RejectionResponse),
+    (models.QueuedJob, queue.QueuedJobResponse),
+    (models.Queue, queue.QueueResponse),
     (models.ComponentHealth, system.ComponentHealth),
     (models.HealthComponents, system.HealthComponents),
     (models.Health, system.HealthResponse),

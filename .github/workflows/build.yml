@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  # The built page is committed, so that installing from source does not need Node. This proves that
+  # it belongs to its source.
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: test -z "$(git status --porcelain ../gpuqueue/dashboard)" || (git status --short; exit 1)
+
   package:
     runs-on: ubuntu-latest
     steps:
@@ -28,6 +45,8 @@ jobs:
           database = Database(DatabaseConfig(url='sqlite:///$RUNNER_TEMP/smoke.db'))
           database.migrate()
           database.check()
+          from importlib.resources import files
+          assert files('gpuqueue').joinpath('dashboard/index.html').is_file()
           "
 
   # Without a GPU, this proves that the image builds and that the daemon runs as locked down as

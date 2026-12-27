@@ -6,10 +6,11 @@ from contextlib import contextmanager
 from datetime import datetime
 from enum import IntEnum, StrEnum
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, ClassVar, NoReturn
 
 import typer
 from pydantic import BaseModel
+from typer.core import TyperCommand
 
 from gpuqueue.config import load_settings
 from gpuqueue.exceptions import ConfigurationError, GPUQueueError
@@ -23,6 +24,29 @@ from gpuqueue.sdk import (
     NotFoundError,
     WaitTimeoutError,
 )
+
+_COMMAND = "gpuqueue.command"
+
+
+class CommandAfterDashes(TyperCommand):
+    """Keeps what follows the first ``--`` apart, so that it cannot be confused with arguments."""
+
+    usage: ClassVar[str]
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        if "--" in args:
+            split = args.index("--")
+            ctx.meta[_COMMAND] = args[split + 1 :]
+            args = args[:split]
+        return super().parse_args(ctx, args)
+
+    def collect_usage_pieces(self, ctx: Any) -> list[str]:
+        return [self.usage]
+
+
+def trailing_command(ctx: typer.Context) -> list[str] | None:
+    command: list[str] | None = ctx.meta.get(_COMMAND)
+    return command
 
 
 class ExitCode(IntEnum):

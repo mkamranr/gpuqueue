@@ -1,12 +1,14 @@
 """Schemas for system endpoints."""
 
+import datetime as dt
 from datetime import datetime
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from gpuqueue.api.schemas.gpus import GPUResponse
+from gpuqueue.core import Distribution, Statistics
 from gpuqueue.domain import AttemptStatus, JobStatus
 from gpuqueue.metrics import DurationSummary
 
@@ -117,3 +119,55 @@ class SystemMetricsResponse(BaseModel):
     reservations: ReservationMetrics
     recovery: RecoveryMetrics
     gpus: list[GPUResponse]
+
+
+class DayStatistics(BaseModel):
+    date: dt.date
+    outcomes: dict[JobStatus, int]
+    """Jobs that ended on this day, by how they ended."""
+
+
+class DistributionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    count: int
+    median: float | None
+    p95: float | None
+
+
+class GPUUsage(BaseModel):
+    uuid: str
+    job_seconds: float
+    """Total time jobs ran on it. Jobs that share a GPU each count in full."""
+
+
+class StatisticsResponse(BaseModel):
+    since: datetime
+    until: datetime
+    days: list[DayStatistics]
+    """Oldest first, including days on which nothing ended."""
+    wait_seconds: DistributionResponse
+    """From submission to the start of the first attempt."""
+    run_seconds: DistributionResponse
+    """Of each finished attempt."""
+    gpus: list[GPUUsage]
+
+    @classmethod
+    def build(cls, statistics: Statistics, gpu_uuids: list[str]) -> Self:
+        def convert(distribution: Distribution) -> DistributionResponse:
+            return DistributionResponse.model_validate(distribution)
+
+        return cls(
+            since=statistics.since,
+            until=statistics.until,
+            days=[
+                DayStatistics(date=item.day, outcomes=dict(item.outcomes))
+                for item in statistics.days
+            ],
+            wait_seconds=convert(statistics.waits),
+            run_seconds=convert(statistics.runs),
+            gpus=[
+                GPUUsage(uuid=uuid, job_seconds=statistics.gpu_job_seconds.get(uuid, 0))
+                for uuid in gpu_uuids
+            ],
+        )

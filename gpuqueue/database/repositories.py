@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from gpuqueue.constants import (
@@ -71,6 +71,17 @@ class Page[T]:
     total: int
     limit: int
     offset: int
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    """When an attempt ran, for statistics."""
+
+    attempt_number: int
+    gpu_uuid: str | None
+    submitted_at: datetime
+    started_at: datetime
+    finished_at: datetime | None
 
 
 class UnitOfWork:
@@ -184,6 +195,16 @@ class JobRepository(_Repository):
             .order_by(JobRow.retry_at, JobRow.id)
         )
         return [_to_job(row) for row in rows]
+
+    def list_ended_since(self, moment: datetime) -> Sequence[tuple[JobStatus, datetime]]:
+        """Return the status and end of every job that ended at ``moment`` or later."""
+        rows = self._session.execute(
+            select(JobRow.status, JobRow.finished_at).where(
+                JobRow.status.in_([status for status in JobStatus if status.is_terminal]),
+                JobRow.finished_at >= moment,
+            )
+        )
+        return [(status, finished_at) for status, finished_at in rows if finished_at is not None]
 
     def count_by_status(self) -> dict[JobStatus, int]:
         rows = self._session.execute(select(JobRow.status, func.count()).group_by(JobRow.status))
@@ -304,6 +325,28 @@ class AttemptRepository(_Repository):
             .order_by(JobAttemptRow.job_id)
         )
         return [_to_attempt(row) for row in rows]
+
+    def list_run_since(self, moment: datetime) -> Sequence[RunRecord]:
+        """Return every attempt whose process ran at ``moment`` or later, even if it still does."""
+        rows = self._session.execute(
+            select(
+                JobAttemptRow.attempt_number,
+                JobAttemptRow.gpu_uuid,
+                JobRow.created_at,
+                JobAttemptRow.started_at,
+                JobAttemptRow.finished_at,
+            )
+            .join(JobRow, JobRow.id == JobAttemptRow.job_id)
+            .where(
+                JobAttemptRow.started_at.is_not(None),
+                or_(JobAttemptRow.finished_at.is_(None), JobAttemptRow.finished_at >= moment),
+            )
+        )
+        return [
+            RunRecord(number, gpu, submitted, started, finished)
+            for number, gpu, submitted, started, finished in rows
+            if started is not None
+        ]
 
     def record_process(
         self,

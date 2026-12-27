@@ -33,6 +33,9 @@ sudo python3 -m venv /opt/gpuqueue
 sudo /opt/gpuqueue/bin/pip install .
 ```
 
+Use `".[comfyui,mcp]"` instead of `.` for these [integrations](integrations.md). GPUQueue is not on PyPI, and
+`pip install gpuqueue` would fetch a different package.
+
 ```bash
 sudo ln -s /opt/gpuqueue/bin/gpuqueue /usr/local/bin/gpuqueue
 ```

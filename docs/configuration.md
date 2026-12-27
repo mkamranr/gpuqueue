@@ -15,6 +15,7 @@ Unknown keys, invalid values, and near-miss variables such as `GPUQUEUE_SERVER_P
 | --- | --- | --- |
 | `server.host` | `127.0.0.1` | Bind address. Anything but loopback needs the two `security` settings below |
 | `server.port` | `8765` | Bind port |
+| `server.dashboard_enabled` | `true` | Serve the [dashboard](dashboard.md) at `/` |
 | `database.url` | `sqlite:///~/.local/share/gpuqueue/gpuqueue.db` | SQLite only; absolute path or `~`; no credentials |
 | `database.busy_timeout_ms` | `5000` | How long to wait for another writer |
 | `scheduler.interval_ms` | `500` | Scheduler loop interval |

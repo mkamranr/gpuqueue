@@ -31,6 +31,10 @@ def test_contract(components: Components) -> None:
         "GET /version",
         "GET /system/info",
         "GET /system/metrics",
+        # For the dashboard.
+        "GET /queue",
+        "GET /gpus/history",
+        "GET /system/statistics",
     }
     for name, operation in operations.items():
         security = operation.get("security")

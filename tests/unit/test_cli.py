@@ -29,7 +29,11 @@ def test_config_show_reports_effective_values(monkeypatch: pytest.MonkeyPatch) -
 
     result = runner.invoke(app, ["config", "show", "--output", "json"])
     assert result.exit_code == 0
-    assert json.loads(result.stdout)["server"] == {"host": "127.0.0.1", "port": 9000}
+    assert json.loads(result.stdout)["server"] == {
+        "host": "127.0.0.1",
+        "port": 9000,
+        "dashboard_enabled": True,
+    }
     assert "port: 9000" in runner.invoke(app, ["config", "show"]).stdout
 
 
@@ -49,3 +53,15 @@ def test_serve_refuses_remote_binding_without_opt_in() -> None:
     result = runner.invoke(app, ["serve", "--host", "0.0.0.0"])  # noqa: S104
     assert result.exit_code == 3
     assert "allow_remote_access" in result.stderr
+
+
+@pytest.mark.parametrize("command", [["mcp"], ["comfyui", "w.json", "--comfyui", "/"]])
+def test_missing_optional_parts_are_explained(
+    monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    result = runner.invoke(app, command)
+    assert result.exit_code == 1
+    assert f'{sys.executable} -m pip install ".[{command[0]}]"' in result.stderr
+    # That name belongs to someone else on PyPI.
+    assert "install gpuqueue" not in result.stderr

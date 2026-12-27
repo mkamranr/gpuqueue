@@ -55,4 +55,7 @@ def build_environment(
             f"{ENV_PREFIX}PROGRESS_TOKEN": progress_token,
         }
     )
+    # Only what was promised, never a guess: programs use it to limit themselves.
+    if (reserved := job.spec.resources.vram_mb) is not None:
+        environment[f"{ENV_PREFIX}RESERVED_MEMORY_MB"] = str(reserved)
     return environment

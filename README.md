@@ -6,19 +6,22 @@
 
 A small, self-hosted daemon that queues your GPU jobs and starts each one when there is room for it.
 
-![Version 0.1.0rc1](https://img.shields.io/badge/version-0.1.0rc1-orange)
+![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-orange)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)
 ![Linux and NVIDIA](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA-76b900?logo=nvidia&logoColor=white)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[Quickstart](#quickstart) · [Screenshots](#screenshots) · [Installation](docs/installation.md) · [Python SDK](docs/sdk.md) · [Command line](docs/cli.md) · [REST API](docs/api.md)
+[Quickstart](#quickstart) · [Screenshots](#screenshots) · [Installation](docs/installation.md) · [Dashboard](docs/dashboard.md) · [Python SDK](docs/sdk.md) · [Command line](docs/cli.md) · [REST API](docs/api.md)
 
-<img src="docs/images/queue.png" alt="Three submitted jobs: two are running and the third is waiting for GPU memory" width="820">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img src="docs/images/dashboard-light.png" alt="The dashboard: two GPUs with the memory each job reserved, waiting jobs drawn to the same scale, and the last hour of memory use and load" width="820">
+</picture>
 
 </div>
 
 > [!IMPORTANT]
-> **Release candidate for 0.1.0.** Not yet validated on real NVIDIA hardware; see [Acceptance](docs/acceptance.md).
+> **Not yet validated on real NVIDIA hardware.** Tested with simulated GPUs only; see [Acceptance](docs/acceptance.md).
 
 ## Why
 
@@ -31,15 +34,29 @@ each other down. With GPUQueue, each job says how much GPU memory it needs and w
 - **Explains itself:** every waiting job records why, for each GPU.
 - **Fair:** priorities, with waiting jobs rising over time. Small jobs can pass a large one that does not fit.
 - **Runs anything:** any command, unmodified. No framework or code change is needed.
+- **Fits in:** [integrations](docs/integrations.md) for PyTorch, ComfyUI, LTX-2, Hugging Face, model servers, and AI agents.
 - **Cleans up:** cancelling or timing out ends all of a job's processes, and only then is the GPU given to the next.
 - **Durable:** jobs, history, and output survive restarts and crashes.
-- **Self-contained:** one daemon and one SQLite file. Command line, Python SDK, and REST API.
+- **Easy to watch:** a web dashboard shows what runs, what waits and why, live output, and history.
+- **Self-contained:** one daemon and one SQLite file. Dashboard, command line, Python SDK, and REST API.
 
 GPUQueue **does not limit** how much memory a job really uses, so it cannot prevent every out-of-memory error.
 
 ## Screenshots
 
-Output of a real daemon with two **simulated** GPUs and stand-in job scripts.
+From a real daemon with two **simulated** GPUs, stand-in job scripts, and made-up history.
+
+**Follow a job in the dashboard,** stop it, or try it again
+
+<img src="docs/images/dashboard-job.png" alt="A running job with its progress, live output, and what happened to it" width="820">
+
+**Look back at how jobs ended,** and how long they waited and ran
+
+<img src="docs/images/dashboard-history.png" alt="History: jobs per day by outcome, usual wait and run times, and time jobs ran on each GPU" width="820">
+
+**Submit from the command line**
+
+<img src="docs/images/queue.png" alt="Three submitted jobs: two are running and the third is waiting for GPU memory" width="820">
 
 **See every GPU and what is reserved on it**
 
@@ -60,7 +77,7 @@ Output of a real daemon with two **simulated** GPUs and stand-in job scripts.
 <details>
 <summary><b>Browse the REST API</b> at <code>/api/v1/docs</code></summary>
 <br>
-<img src="docs/images/api.png" alt="Interactive reference listing the system, jobs, and gpus endpoints" width="820">
+<img src="docs/images/api.png" alt="Interactive reference listing the system, jobs, queue, and gpus endpoints" width="820">
 </details>
 
 ## Requirements
@@ -98,6 +115,9 @@ uv run gpuqueue submit --vram 1 -- nvidia-smi
 ```bash
 uv run gpuqueue jobs logs --follow JOB_ID
 ```
+
+Or watch it at <http://127.0.0.1:8765>, the [dashboard](docs/dashboard.md). Sign in with the key from
+`~/.local/share/gpuqueue/api_key`.
 
 If something does not work, see [Troubleshooting](docs/troubleshooting.md).
 
@@ -140,7 +160,7 @@ Works without any. Settings come from `~/.config/gpuqueue/config.yaml`, environm
 
 ```mermaid
 flowchart LR
-    clients["CLI · Python SDK"] --> api["REST API"]
+    clients["Dashboard · CLI · Python SDK"] --> api["REST API"]
     api --> queue[("Queue<br>SQLite")]
     queue --> scheduler["Scheduler"]
     nvml["GPU telemetry<br>NVML"] --> scheduler
@@ -154,7 +174,8 @@ The scheduler reserves memory before a job starts and releases it only once its 
 | --- | --- |
 | [Installation](docs/installation.md) | systemd and Docker |
 | [Configuration](docs/configuration.md) | Every setting |
-| [Command line](docs/cli.md), [Python SDK](docs/sdk.md), [REST API](docs/api.md) | Using it |
+| [Integrations](docs/integrations.md) | PyTorch, ComfyUI, LTX-2, Hugging Face, model servers, AI agents |
+| [Dashboard](docs/dashboard.md), [Command line](docs/cli.md), [Python SDK](docs/sdk.md), [REST API](docs/api.md) | Using it |
 | [Scheduler](docs/scheduler.md), [Running jobs](docs/execution.md) | What happens to a job, and why |
 | [Architecture](docs/architecture.md) | How the code is organised |
 | [Security](docs/security.md) | What is protected, and what is not |
@@ -173,7 +194,7 @@ The scheduler reserves memory before a job starts and releases it only once its 
 
 ## Roadmap
 
-Not started, and in no promised order: a web dashboard; integrations such as ComfyUI and an MCP server; jobs with several GPUs;
+Not started, and in no promised order: jobs with several GPUs;
 quotas; remote workers. [Changelog](CHANGELOG.md) lists the current limitations.
 
 ## Contributing

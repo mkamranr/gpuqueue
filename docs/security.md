@@ -22,12 +22,20 @@ If you need isolation, run the daemon in a container or virtual machine per grou
 - **API key:** 256 random bits, in a file only the daemon's user can read. The daemon refuses to start if others can read it.
 - **Without authentication** (allowed on loopback only), every local user can submit jobs. Requests that come from web pages
   are refused, recognised by their `Host` and `Origin`.
+- **The [dashboard](dashboard.md)** loads nothing from other sites, and tells the browser to run no other scripts and not to let
+  other pages embed it. The browser keeps the key until the tab is closed, or until you sign out if you chose to stay signed in.
 - **Jobs** never get the daemon's key or environment, except for [a short list](execution.md#what-a-job-sees) of harmless
   variables. The token for reporting progress works for nothing else and ends with the attempt.
 - **Commands** are lists of arguments that no shell interprets.
 - **Signals** only go to processes whose identity has been verified, not just their number.
 - **Files:** the database, key, and job output are created readable by their owner only.
 - **Logs** of the daemon contain no keys, tokens, commands, or values of environment variables.
+
+## AI agents
+
+`gpuqueue mcp` offers agents nothing that changes anything, unless it is started with `--allow-changes`. Then they can run any
+command as the daemon's user. This protects against mistakes, not against an agent that can read the API key some other way. Job
+output shown to an agent may contain text meant to mislead it.
 
 ## Limiting working directories
 

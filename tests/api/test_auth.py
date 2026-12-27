@@ -39,7 +39,7 @@ def test_every_operation_except_health_needs_the_key(app: FastAPI) -> None:
                 assert response.json()["error"]["code"] == "UNAUTHORIZED"
                 assert response.headers["WWW-Authenticate"] == "Bearer"
             checked += 1
-    assert checked == 15
+    assert checked == 18
     assert client.get("/api/v1/health").status_code == 200
 
 

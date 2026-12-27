@@ -1,13 +1,19 @@
 """GPU endpoints."""
 
-from typing import Any, Final
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from gpuqueue.api.auth import require_api_key
-from gpuqueue.api.dependencies import GPUManagerDependency, TelemetryDependency
+from gpuqueue.api.dependencies import (
+    ComponentsDependency,
+    GPUManagerDependency,
+    TelemetryDependency,
+)
 from gpuqueue.api.schemas.common import ErrorResponse
-from gpuqueue.api.schemas.gpus import GPUListResponse, GPUResponse
+from gpuqueue.api.schemas.gpus import GPUHistoryResponse, GPUListResponse, GPUResponse
+from gpuqueue.telemetry.history import SAMPLE_INTERVAL
 
 router = APIRouter(
     prefix="/gpus",
@@ -24,6 +30,22 @@ def list_gpus(gpus: GPUManagerDependency, telemetry: TelemetryDependency) -> GPU
     """List every GPU ever detected, including those that are no longer present."""
     state = telemetry.state()
     return GPUListResponse(items=[GPUResponse.build(item, state) for item in gpus.list()])
+
+
+@router.get("/history")
+def get_gpu_history(
+    components: ComponentsDependency,
+    minutes: Annotated[int, Query(ge=1, le=60)] = 60,
+) -> GPUHistoryResponse:
+    """Return recent telemetry of every GPU. At most an hour is kept, and none after a restart."""
+    samples = components.telemetry.history.since(datetime.now(UTC) - timedelta(minutes=minutes))
+    return GPUHistoryResponse.build(
+        [detail.device.uuid for detail in components.gpus.list()],
+        samples,
+        interval_seconds=max(
+            SAMPLE_INTERVAL.total_seconds(), components.settings.gpu.telemetry_interval_seconds
+        ),
+    )
 
 
 @router.get("/{gpu_uuid}", responses=_NOT_FOUND)

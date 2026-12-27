@@ -1,5 +1,6 @@
 """Schemas for GPU endpoints."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Self
@@ -7,7 +8,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict
 
 from gpuqueue.core import GPUDetail
-from gpuqueue.telemetry import Freshness, TelemetryState
+from gpuqueue.telemetry import Freshness, HistorySample, TelemetryState
 
 
 class TelemetryStatus(StrEnum):
@@ -100,3 +101,51 @@ class GPUResponse(BaseModel):
 
 class GPUListResponse(BaseModel):
     items: list[GPUResponse]
+
+
+class GPUHistorySample(BaseModel):
+    """Null means the value was not reported, or that the GPU could not be read."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    sampled_at: datetime
+    used_memory_mb: int | None = None
+    gpu_utilization_percent: int | None = None
+    temperature_celsius: int | None = None
+    power_watts: float | None = None
+
+
+class GPUHistory(BaseModel):
+    uuid: str
+    samples: list[GPUHistorySample]
+    """Oldest first."""
+
+
+class GPUHistoryResponse(BaseModel):
+    sample_interval_seconds: float
+    """The usual distance between samples. A longer one means that none were taken."""
+    items: list[GPUHistory]
+
+    @classmethod
+    def build(
+        cls, uuids: Sequence[str], samples: Sequence[HistorySample], *, interval_seconds: float
+    ) -> Self:
+        def convert(uuid: str, sample: HistorySample) -> GPUHistorySample:
+            metrics = sample.metrics.get(uuid)
+            if metrics is None:
+                return GPUHistorySample(sampled_at=sample.sampled_at)
+            return GPUHistorySample(
+                sampled_at=sample.sampled_at,
+                used_memory_mb=metrics.used_memory_mb,
+                gpu_utilization_percent=metrics.gpu_utilization_percent,
+                temperature_celsius=metrics.temperature_celsius,
+                power_watts=metrics.power_watts,
+            )
+
+        return cls(
+            sample_interval_seconds=interval_seconds,
+            items=[
+                GPUHistory(uuid=uuid, samples=[convert(uuid, sample) for sample in samples])
+                for uuid in uuids
+            ],
+        )

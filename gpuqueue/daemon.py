@@ -15,7 +15,15 @@ from gpuqueue.api.auth import load_or_create_api_key
 from gpuqueue.api.dependencies import Components
 from gpuqueue.config import ServerConfig, Settings, is_loopback_host
 from gpuqueue.constants import API_PREFIX
-from gpuqueue.core import GPUManager, JobManager, ProgressTokens, ResourceManager, Scheduler
+from gpuqueue.core import (
+    GPUManager,
+    JobManager,
+    ProgressTokens,
+    QueueView,
+    ResourceManager,
+    Scheduler,
+    StatisticsReader,
+)
 from gpuqueue.database import Database
 from gpuqueue.exceptions import DaemonAlreadyRunningError, GPUQueueError
 from gpuqueue.execution import AttemptRecovery, LogJanitor, LogStore, ProcessExecutor
@@ -76,10 +84,11 @@ def build_app(
         on_supervision_lost=recovery.watch,
         metrics=metrics,
     )
+    resources = ResourceManager(settings.gpu)
     scheduler = Scheduler(
         database,
         telemetry=telemetry.state,
-        resources=ResourceManager(settings.gpu),
+        resources=resources,
         dispatcher=executor,
         config=settings.scheduler,
         retry_delay=settings.execution.retry_delay,
@@ -98,6 +107,10 @@ def build_app(
             on_cancelling=executor.request_cancellation,
         ),
         gpus=GPUManager(database),
+        queue=QueueView(
+            database, telemetry=telemetry.state, resources=resources, config=settings.scheduler
+        ),
+        statistics=StatisticsReader(database),
         logs=logs,
         metrics=metrics,
         active_attempts=executor.active_count,

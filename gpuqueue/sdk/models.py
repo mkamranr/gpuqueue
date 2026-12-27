@@ -186,6 +186,42 @@ class GPU(_Model):
     telemetry: GPUTelemetry
 
 
+class AssignedJob(_Model):
+    job: JobSummary
+    gpu_uuid: str
+    reserved_memory_mb: int | None
+    """``None`` if the job did not say what it needs. It then has the GPU to itself."""
+    exclusive: bool
+
+
+class Rejection(_Model):
+    """Why one GPU is unsuitable now."""
+
+    gpu: str
+    code: str
+    required_mb: int | None
+    available_mb: int | None
+    usable_mb: int | None
+
+
+class QueuedJob(_Model):
+    job: JobSummary
+    required_memory_mb: int | None
+    exclusive: bool
+    priority_raised_by: float
+    reason: str | None
+    """``None`` if it can start now."""
+    gpus: list[Rejection]
+
+
+class Queue(_Model):
+    assigned: list[AssignedJob]
+    waiting: list[QueuedJob]
+    """In the order in which they are considered."""
+    waiting_total: int
+    retrying: list[JobSummary]
+
+
 class ComponentHealth(_Model):
     status: str
     detail: str | None

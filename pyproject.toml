@@ -32,11 +32,16 @@ dependencies = [
   "uvicorn>=0.32,<1",
 ]
 
+[project.optional-dependencies]
+comfyui = ["websockets>=15,<18"]
+mcp = ["mcp>=2.4,<3"]
+
 [project.scripts]
 gpuqueue = "gpuqueue.cli.main:main"
 
 [dependency-groups]
 dev = [
+  "gpuqueue[comfyui,mcp]",
   "httpx2>=2,<3",
   "mypy>=1.13",
   "pytest>=8.3",
@@ -48,7 +53,7 @@ dev = [
 path = "gpuqueue/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
+include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/frontend", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["gpuqueue"]
@@ -71,8 +76,12 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["gpuqueue", "tests", "examples", "scripts"]
-exclude = ["^examples/pytorch/"]  # PyTorch is not a dependency.
+exclude = ["^examples/(pytorch|huggingface)/"]  # Their libraries are not dependencies.
 explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "torch"  # Optional, and not installed for development.
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "pynvml"

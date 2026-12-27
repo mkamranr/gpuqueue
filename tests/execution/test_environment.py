@@ -52,4 +52,5 @@ def test_precedence_and_secrecy(database: Database, now: datetime) -> None:
         "GPUQUEUE_ATTEMPT_ID": attempt.id,
         "GPUQUEUE_PROGRESS_URL": "http://x/progress",
         "GPUQUEUE_PROGRESS_TOKEN": "t",
+        "GPUQUEUE_RESERVED_MEMORY_MB": "1024",
     }

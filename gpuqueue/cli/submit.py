@@ -8,9 +8,9 @@ from typing import Annotated, Any
 import typer
 import yaml
 from pydantic import ValidationError
-from typer.core import TyperCommand
 
 from gpuqueue.cli.support import (
+    CommandAfterDashes,
     ConfigOption,
     EndpointOption,
     ExitCode,
@@ -19,24 +19,13 @@ from gpuqueue.cli.support import (
     connect,
     fail,
     print_json,
+    trailing_command,
 )
 from gpuqueue.domain import JobSpec
 
-_COMMAND = "gpuqueue.command"
 
-
-class SubmitCommand(TyperCommand):
-    """Keeps what follows ``--`` apart, so that it cannot be confused with a file name."""
-
-    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
-        if "--" in args:
-            split = args.index("--")
-            ctx.meta[_COMMAND] = args[split + 1 :]
-            args = args[:split]
-        return super().parse_args(ctx, args)
-
-    def collect_usage_pieces(self, ctx: Any) -> list[str]:
-        return ["[OPTIONS]", "{FILE | -- COMMAND...}"]
+class SubmitCommand(CommandAfterDashes):
+    usage = "[OPTIONS] {FILE | -- COMMAND...}"
 
 
 def submit(
@@ -84,7 +73,7 @@ def submit(
 
     Describe it in a YAML file, or give a command after "--". Options override the file.
     """
-    command: list[str] | None = ctx.meta.get(_COMMAND)
+    command = trailing_command(ctx)
     if (file is None) == (command is None):
         raise typer.BadParameter("give either a job file or a command after '--'")
     if idempotency_key is not None and not (

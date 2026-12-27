@@ -4,12 +4,13 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Final, Self
+from typing import Self
 
 from gpuqueue.config import SchedulerConfig
 from gpuqueue.core.dispatch import Dispatcher
 from gpuqueue.core.lifecycle import JobLifecycle, Outcome, RetryDelay
 from gpuqueue.core.priority import order_queue
+from gpuqueue.core.queue_view import PENDING_STATUSES
 from gpuqueue.core.resource_manager import Decision, ResourceManager
 from gpuqueue.database import Database, UnitOfWork
 from gpuqueue.domain import EventType, Job, JobAttempt, JobStatus, Reservation
@@ -18,8 +19,6 @@ from gpuqueue.logging import get_logger
 from gpuqueue.metrics import RuntimeMetrics
 from gpuqueue.periodic import PeriodicThread
 from gpuqueue.telemetry import TelemetryState
-
-_PENDING: Final = (JobStatus.QUEUED, JobStatus.WAITING)
 
 _log = get_logger("scheduler")
 
@@ -101,7 +100,7 @@ class Scheduler:
     def _schedule_once(self) -> list[str]:
         self._queue_due_retries()
         with self._database.read() as uow:
-            queue = uow.jobs.list_by_status(_PENDING)
+            queue = uow.jobs.list_by_status(PENDING_STATUSES)
             holdings = _Holdings.load(uow)
         queue = order_queue(queue, now=self._clock(), config=self._config)
         self._blocked = {job.id: self._blocked[job.id] for job in queue if job.id in self._blocked}

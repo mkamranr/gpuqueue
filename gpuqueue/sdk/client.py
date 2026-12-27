@@ -33,6 +33,7 @@ from gpuqueue.sdk.models import (
     JobPage,
     JobReceipt,
     LogChunk,
+    Queue,
     SystemInfo,
     SystemMetrics,
     Version,
@@ -272,6 +273,13 @@ class GPUQueue:
         return self._get(
             EventPage, f"/jobs/{_segment(job_id)}/events", {"limit": limit, "offset": offset}
         )
+
+    def queue(self, *, limit: int = 100) -> Queue:
+        """Return which jobs hold a GPU and which wait, in order, and why.
+
+        ``limit`` applies to waiting jobs.
+        """
+        return self._get(Queue, "/queue", {"limit": limit})
 
     # GPUs
 

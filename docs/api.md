@@ -31,10 +31,13 @@ a TLS proxy or an SSH tunnel to reach it from another machine.
 | `POST /jobs/{id}/progress` | Report progress from inside the job |
 | `GET /gpus`, `GET /gpus/{uuid}` | GPUs, their telemetry, and reservations |
 | `POST /gpus/{uuid}/enable`, `…/disable` | Allow or stop new jobs on a GPU |
+| `GET /gpus/history` | Up to an hour of telemetry |
+| `GET /queue` | Which jobs hold a GPU, and which wait, in what order, and why |
 | `GET /health` | Daemon, database, and GPU backend health |
 | `GET /version` | Daemon and API version |
 | `GET /system/info` | Machine, driver, uptime, and the limits applied to jobs |
 | `GET /system/metrics` | Totals and measurements |
+| `GET /system/statistics` | How jobs ended, waited, and ran in the past |
 
 ## Submitting
 
@@ -140,11 +143,23 @@ A `null` metric is one the device does not report. `reservations` is what GPUQue
 
 Disabling a GPU stops new jobs from being assigned to it. Jobs already assigned continue. The choice survives restarts.
 
+`GET /gpus/history?minutes=60` returns a sample about every 10 seconds, kept in memory only. A `null` value was not reported, and
+a longer distance between samples means that none were taken.
+
+## Queue
+
+`GET /queue` works out, for this request and with the scheduler's own rules, the order in which waiting jobs are considered and
+what keeps each from starting. A job whose `reason` is `null` can start now. `limit` applies to waiting jobs; `waiting_total`
+counts them all.
+
 ## Metrics
 
 In `GET /system/metrics`, `jobs_by_status`, `active_attempts`, `reservations`, and `gpus` describe the present. Everything
 else counts from `since`, when the daemon started. Automatic retries count as separate finished attempts.
 `scheduler.delays` covers first attempts only.
+
+`GET /system/statistics?days=7` comes from the database instead, so it survives restarts. `days` includes today, and
+`utc_offset_minutes` decides when a day begins. Waits cover first attempts. `job_seconds` counts jobs that share a GPU in full.
 
 ## Errors
 

@@ -16,9 +16,10 @@ It needs about 2.5 GB of free GPU memory and changes nothing outside its tempora
 | Version | Hardware | Result |
 | --- | --- | --- |
 | 0.1.0rc1 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
-| 0.1.0rc1 | Real NVIDIA GPU | **Not yet run** |
+| 0.2.0 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
+| 0.3.0 | Real NVIDIA GPU | **Not yet run** |
 
-Version 0.1.0 must not be released before the second row has passed.
+No version may be published as a stable release before it has passed on a real GPU.
 
 ## Release criteria
 

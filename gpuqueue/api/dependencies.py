@@ -7,7 +7,7 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from gpuqueue.config import Settings
-from gpuqueue.core import GPUManager, JobManager
+from gpuqueue.core import GPUManager, JobManager, QueueView, StatisticsReader
 from gpuqueue.database import Database
 from gpuqueue.execution import LogStore
 from gpuqueue.metrics import RuntimeMetrics
@@ -23,6 +23,8 @@ class Components:
     telemetry: TelemetryCollector
     jobs: JobManager
     gpus: GPUManager
+    queue: QueueView
+    statistics: StatisticsReader
     logs: LogStore
     metrics: RuntimeMetrics
     active_attempts: Callable[[], int]

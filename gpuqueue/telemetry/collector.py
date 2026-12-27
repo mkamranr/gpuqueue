@@ -11,6 +11,7 @@ from gpuqueue.hardware.discovery import DeviceRegistry
 from gpuqueue.hardware.models import DiscoveredGPU
 from gpuqueue.logging import get_logger
 from gpuqueue.periodic import PeriodicThread
+from gpuqueue.telemetry.history import TelemetryHistory
 from gpuqueue.telemetry.snapshots import (
     DeviceSnapshot,
     Freshness,
@@ -48,6 +49,7 @@ class TelemetryCollector:
         self._monotonic = monotonic
         # Replaced as one object, so readers see either the old pair or the new one.
         self._latest: tuple[float, HardwareSnapshot] | None = None
+        self.history = TelemetryHistory()
         self._thread = PeriodicThread(
             "telemetry",
             self.collect_once,
@@ -75,6 +77,7 @@ class TelemetryCollector:
         except DatabaseError as exc:
             _log.error("gpu.record_failed", error_code=exc.code, error=exc.message)
         self._latest = (started, snapshot)
+        self.history.record(snapshot)
         return snapshot
 
     def start(self) -> None:

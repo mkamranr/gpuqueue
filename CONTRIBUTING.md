@@ -18,6 +18,12 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
+Changes to the [dashboard](docs/dashboard.md#development) also need Node 22, and a rebuild that is committed:
+
+```bash
+cd frontend && npm ci && npm run check && npm run build
+```
+
 With an NVIDIA GPU, please also run these, and say so with the GPU and driver version. Never report a hardware check as
 passed if it ran without one.
 
