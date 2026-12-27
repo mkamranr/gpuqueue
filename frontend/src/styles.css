@@ -249,6 +249,22 @@ main > .notice {
 .map section + section {
   margin-top: 2rem;
 }
+.machine {
+  padding: 1rem 0 1.6rem;
+}
+.machine + .machine {
+  border-top: 1px solid var(--line);
+}
+.machine h2 {
+  margin-bottom: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.machine > .facts {
+  margin-bottom: 0.9rem;
+}
+.machine > .facts strong {
+  font-weight: 560;
+}
 .row {
   display: grid;
   grid-template-columns: 11rem minmax(0, 1fr);
@@ -598,6 +614,7 @@ td a {
   color: var(--late);
 }
 .status.wait svg,
+.status.pause svg,
 .status.off svg {
   color: var(--quiet);
 }

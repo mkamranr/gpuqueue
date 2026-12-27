@@ -22,6 +22,7 @@ from gpuqueue.cli.support import (
     trailing_command,
 )
 from gpuqueue.domain import JobSpec
+from gpuqueue.sdk import GPUQueue
 
 
 class SubmitCommand(CommandAfterDashes):
@@ -34,6 +35,9 @@ def submit(
         str | None, typer.Argument(metavar="[FILE]", help="Job file in YAML, or - for stdin.")
     ] = None,
     name: Annotated[str | None, typer.Option(help="Name to recognise the job by.")] = None,
+    group: Annotated[
+        str | None, typer.Option(help="Label for related jobs, for quotas and --placement.")
+    ] = None,
     working_dir: Annotated[
         Path | None,
         typer.Option(help="Where to run. Defaults to the current directory for a COMMAND."),
@@ -41,11 +45,28 @@ def submit(
     gpu: Annotated[
         str | None, typer.Option(help="auto, an index, a UUID, or several separated by commas.")
     ] = None,
-    vram: Annotated[float | None, typer.Option(help="GPU memory needed, in GB.")] = None,
+    gpus: Annotated[
+        int | None, typer.Option(min=1, help="How many GPUs to use at once. Default: 1.")
+    ] = None,
+    vram: Annotated[
+        str | None,
+        typer.Option(
+            metavar="GB|auto",
+            help="GPU memory needed, per GPU. auto: from earlier jobs with this name and group.",
+        ),
+    ] = None,
     cpu_cores: Annotated[int | None, typer.Option(help="CPU cores needed (advisory).")] = None,
     ram: Annotated[float | None, typer.Option(help="System memory in GB (advisory).")] = None,
     exclusive: Annotated[
         bool | None, typer.Option("--exclusive/--shared", help="Whether to use a GPU alone.")
+    ] = None,
+    placement: Annotated[
+        str | None,
+        typer.Option(help="Relative to the group: any, pack, spread, or separate."),
+    ] = None,
+    worker: Annotated[
+        str | None,
+        typer.Option(help="Machine to run on: a worker's name, local, or any."),
     ] = None,
     priority: Annotated[str | None, typer.Option(help="low, normal, high, or critical.")] = None,
     timeout: Annotated[
@@ -54,6 +75,10 @@ def submit(
     retries: Annotated[int | None, typer.Option(help="Extra attempts after a failure.")] = None,
     grace: Annotated[
         float | None, typer.Option(help="Seconds between SIGTERM and SIGKILL.")
+    ] = None,
+    pausable: Annotated[
+        bool | None,
+        typer.Option("--pausable/--not-pausable", help="Whether it saves its work when asked to."),
     ] = None,
     env: Annotated[
         list[str] | None,
@@ -89,6 +114,7 @@ def submit(
         job,
         {
             "name": name,
+            "group": group,
             "working_dir": None if working_dir is None else os.path.abspath(working_dir),
             "priority": priority,
         },
@@ -98,7 +124,10 @@ def submit(
         "resources",
         {
             "gpu": None if gpu is None else _parse_gpu(gpu),
-            "vram_gb": vram,
+            "gpu_count": gpus,
+            "vram_gb": None if vram in (None, "auto") else _parse_vram(vram),
+            "placement": placement,
+            "worker": worker,
             "cpu_cores": cpu_cores,
             "system_ram_gb": ram,
             "exclusive": exclusive,
@@ -107,13 +136,23 @@ def submit(
     _override_section(
         job,
         "execution",
-        {"timeout_seconds": timeout, "retries": retries, "termination_grace_seconds": grace},
+        {
+            "timeout_seconds": timeout,
+            "retries": retries,
+            "termination_grace_seconds": grace,
+            "pausable": pausable,
+        },
     )
     _override_section(job, "environment", dict(_parse_variable(item) for item in env or []))
     spec = _validate(job)
 
+    if vram == "auto" and spec.name is None:
+        raise typer.BadParameter("--vram auto needs a --name, to find earlier runs by")
+
     with connect(endpoint, config) as queue:
         values = spec.model_dump(mode="json")
+        if vram == "auto":
+            values["resources"]["vram_gb"] = _estimate(queue, spec)
         receipt = queue.submit(
             **values.pop("resources"),
             **values.pop("execution"),
@@ -158,6 +197,29 @@ def _override_section(job: dict[str, Any], section: str, values: dict[str, Any])
     if isinstance(current, dict):  # Otherwise validation reports it.
         job[section] = dict(current)
         _override(job[section], values)
+
+
+def _parse_vram(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        raise typer.BadParameter("--vram must be a number of GB, or auto") from None
+
+
+def _estimate(queue: GPUQueue, spec: JobSpec) -> float:
+    estimate = queue.estimate_memory(spec.name or "", group=spec.group)
+    if estimate.vram_gb is None:
+        fail(
+            f"Only {estimate.runs} completed jobs with this name and group have been measured, "
+            "which is too few for an estimate. Give --vram as a number.",
+            ExitCode.USAGE,
+        )
+    typer.echo(
+        f"Reserving {estimate.vram_gb:g} GB, as the last {estimate.runs} runs used "
+        f"up to {(estimate.highest_peak_mb or 0) / 1024:.1f} GB.",
+        err=True,
+    )
+    return estimate.vram_gb
 
 
 def _parse_gpu(text: str) -> str | int | list[str | int]:

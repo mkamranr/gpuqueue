@@ -42,7 +42,22 @@ ADDED = [
     "RUNNING->INTERRUPTED",
     "CANCELLING->INTERRUPTED",
 ]
-JOB_ALLOWED = {*SPECIFIED, *ADDED}
+PAUSING = [
+    "QUEUED->PAUSED",
+    "WAITING->PAUSED",
+    "RETRY_WAIT->PAUSED",
+    "RUNNING->PAUSING",
+    "PAUSING->PAUSED",
+    "PAUSING->RUNNING",
+    "PAUSING->COMPLETED",
+    "PAUSING->FAILED",
+    "PAUSING->CANCELLING",
+    "PAUSING->TIMED_OUT",
+    "PAUSING->INTERRUPTED",
+    "PAUSED->QUEUED",
+    "PAUSED->CANCELLED",
+]
+JOB_ALLOWED = {*SPECIFIED, *ADDED, *PAUSING}
 RESERVATION_ALLOWED = {
     "PENDING->ACTIVE",
     "PENDING->RELEASING",
@@ -68,7 +83,8 @@ def test_job_transitions(current: JobStatus, target: JobStatus) -> None:
 def test_attempt_transitions_follow_the_job_table(
     current: AttemptStatus, target: AttemptStatus
 ) -> None:
-    if f"{current}->{target}" in JOB_ALLOWED:
+    # A paused job goes on in a new attempt; the old one is over.
+    if f"{current}->{target}" in JOB_ALLOWED and current is not AttemptStatus.PAUSED:
         ensure_attempt_transition(current, target)
     else:
         with pytest.raises(InvalidTransitionError):
@@ -93,7 +109,8 @@ def test_terminal_statuses() -> None:
         "INTERRUPTED",
     }
     assert {s.value for s in AttemptStatus if s.is_terminal} == {
-        s.value for s in JobStatus if s.is_terminal
+        *(s.value for s in JobStatus if s.is_terminal),
+        "PAUSED",
     }
 
 

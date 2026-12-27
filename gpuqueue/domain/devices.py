@@ -13,3 +13,5 @@ class GPUDevice:
     total_memory_mb: int
     enabled: bool
     last_seen_at: datetime
+    worker: str | None = None
+    """The worker that has it, or ``None`` for the daemon's own machine."""

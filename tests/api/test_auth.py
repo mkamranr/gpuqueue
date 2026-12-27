@@ -13,6 +13,7 @@ KEY = "k" * 40
 BODIES = {
     "/api/v1/jobs": {"command": ["x"]},
     "/api/v1/jobs/{job_id}/progress": {"progress_percent": 1},
+    "/api/v1/keys": {"name": "x", "role": "viewer"},
 }
 
 
@@ -31,7 +32,9 @@ def test_every_operation_except_health_needs_the_key(app: FastAPI) -> None:
                 continue
             for value in (b"", b"Bearer wrong", f"Basic {KEY}".encode(), b"Bearer \xff"):
                 headers = {b"Authorization": value}
-                url = path.format(job_id="x", gpu_uuid="x")
+                url = path.format(
+                    job_id="x", gpu_uuid="x", name="x", attempt_id="x", stream="stdout"
+                )
                 # A valid body, where one is needed, so that only the credential is wrong.
                 body = BODIES.get(path)
                 response = client.request(method, url, headers=headers, json=body)
@@ -39,7 +42,7 @@ def test_every_operation_except_health_needs_the_key(app: FastAPI) -> None:
                 assert response.json()["error"]["code"] == "UNAUTHORIZED"
                 assert response.headers["WWW-Authenticate"] == "Bearer"
             checked += 1
-    assert checked == 18
+    assert checked == 39
     assert client.get("/api/v1/health").status_code == 200
 
 

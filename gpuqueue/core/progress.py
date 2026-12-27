@@ -3,18 +3,34 @@
 import hashlib
 import hmac
 import secrets
+from datetime import UTC, datetime
+from typing import Final, Self
+
+from gpuqueue.database import Database
+
+_SETTING: Final = "progress_token_secret"
 
 
 class ProgressTokens:
     """Issues one token per attempt.
 
-    Tokens are derived from a secret that only exists in this object, so none are stored and all
-    become invalid when the daemon restarts. That an attempt is still in progress is for the caller
-    to check.
+    Tokens are derived from a secret, so none are stored. The daemon keeps the secret when it
+    restarts, because jobs on workers carry on meanwhile. That an attempt is still in progress is
+    for the caller to check.
     """
 
-    def __init__(self) -> None:
-        self._secret = secrets.token_bytes(32)
+    def __init__(self, secret: str | None = None) -> None:
+        self._secret = (secret or secrets.token_hex(32)).encode()
+
+    @classmethod
+    def load(cls, database: Database) -> Self:
+        """Use the secret in the database, creating it the first time."""
+        with database.write() as uow:
+            stored = uow.settings.all().get(_SETTING)
+            if stored is None:
+                stored = secrets.token_hex(32)
+                uow.settings.set(_SETTING, stored, now=datetime.now(UTC))
+        return cls(str(stored))
 
     def issue(self, attempt_id: str) -> str:
         return hmac.new(self._secret, attempt_id.encode(), hashlib.sha256).hexdigest()

@@ -1,10 +1,7 @@
 """Assembling and running the daemon."""
 
-import fcntl
 import os
-from collections.abc import Iterator
-from contextlib import contextmanager
-from pathlib import Path
+from collections.abc import Mapping
 
 import uvicorn
 from fastapi import FastAPI
@@ -16,6 +13,7 @@ from gpuqueue.api.dependencies import Components
 from gpuqueue.config import ServerConfig, Settings, is_loopback_host
 from gpuqueue.constants import API_PREFIX
 from gpuqueue.core import (
+    AccessManager,
     GPUManager,
     JobManager,
     ProgressTokens,
@@ -25,36 +23,19 @@ from gpuqueue.core import (
     StatisticsReader,
 )
 from gpuqueue.database import Database
-from gpuqueue.exceptions import DaemonAlreadyRunningError, GPUQueueError
-from gpuqueue.execution import AttemptRecovery, LogJanitor, LogStore, ProcessExecutor
+from gpuqueue.exceptions import GPUQueueError
+from gpuqueue.execution import AttemptRecovery, LogJanitor, LogStore, ProcessExecutor, UsageRecorder
 from gpuqueue.hardware import create_provider
 from gpuqueue.hardware.base import HardwareProvider
 from gpuqueue.hardware.discovery import DeviceRegistry
+from gpuqueue.locks import exclusive_lock
 from gpuqueue.logging import get_logger
 from gpuqueue.metrics import RuntimeMetrics
+from gpuqueue.notifications import NotificationSender, Notifier, create_notifier
 from gpuqueue.telemetry import TelemetryCollector
+from gpuqueue.workers import FleetDispatcher, WorkerHub, WorkerManager
 
 _log = get_logger("daemon")
-
-
-@contextmanager
-def exclusive_lock(database_path: Path) -> Iterator[None]:
-    """Ensure that only one daemon uses a database. The kernel drops the lock if we crash."""
-    database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # Resolved, so that two paths to one database lead to the same lock.
-    database_path = database_path.resolve()
-    path = database_path.with_name(database_path.name + ".lock")
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
-    try:
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise DaemonAlreadyRunningError(
-                f"Another GPUQueue daemon is already using '{database_path}'."
-            ) from None
-        yield
-    finally:
-        os.close(descriptor)
 
 
 def build_app(
@@ -64,11 +45,17 @@ def build_app(
     provider: HardwareProvider,
     api_key: str | None,
     metrics: RuntimeMetrics | None = None,
+    notifiers: Mapping[str, Notifier] | None = None,
 ) -> FastAPI:
     """Wire the components together. Nothing runs until the application starts."""
     metrics = metrics or RuntimeMetrics()
-    progress_tokens = ProgressTokens()
-    telemetry = TelemetryCollector(provider, DeviceRegistry(database), settings.gpu)
+    progress_tokens = ProgressTokens.load(database)
+    telemetry = TelemetryCollector(
+        provider,
+        DeviceRegistry(database),
+        settings.gpu,
+        on_sample=UsageRecorder(database).record,
+    )
     logs = LogStore(
         settings.execution.log_directory,
         max_bytes=settings.execution.max_log_size_mb * 1024 * 1024,
@@ -82,14 +69,24 @@ def build_app(
         progress_tokens=progress_tokens,
         allowed_working_dirs=settings.security.allowed_working_dirs,
         on_supervision_lost=recovery.watch,
+        gpu_environment=provider.job_environment,
         metrics=metrics,
     )
+    hub = WorkerHub(
+        database,
+        settings=settings,
+        logs=logs,
+        progress_tokens=progress_tokens,
+        local_telemetry=telemetry.state,
+        metrics=metrics,
+    )
+    dispatcher = FleetDispatcher(executor, hub)
     resources = ResourceManager(settings.gpu)
     scheduler = Scheduler(
         database,
-        telemetry=telemetry.state,
+        telemetry=hub.fleet,
         resources=resources,
-        dispatcher=executor,
+        dispatcher=dispatcher,
         config=settings.scheduler,
         retry_delay=settings.execution.retry_delay,
         metrics=metrics,
@@ -102,18 +99,27 @@ def build_app(
             database,
             execution=settings.execution,
             gpu=settings.gpu,
+            quotas=settings.scheduler.quotas,
+            default_worker=settings.default_worker,
             progress_tokens=progress_tokens,
             allowed_working_dirs=settings.security.allowed_working_dirs,
-            on_cancelling=executor.request_cancellation,
+            on_cancelling=dispatcher.request_cancellation,
         ),
         gpus=GPUManager(database),
         queue=QueueView(
-            database, telemetry=telemetry.state, resources=resources, config=settings.scheduler
+            database,
+            telemetry=hub.fleet,
+            resources=resources,
+            config=settings.scheduler,
+            hold=lambda: scheduler.hold,
         ),
         statistics=StatisticsReader(database),
         logs=logs,
         metrics=metrics,
-        active_attempts=executor.active_count,
+        active_attempts=dispatcher.active_count,
+        hub=hub,
+        workers=WorkerManager(database, hub),
+        access=AccessManager(database),
     )
     return create_app(
         components,
@@ -121,10 +127,22 @@ def build_app(
         # Earlier attempts are settled before anything is scheduled. Stopped in reverse: no new work
         # is scheduled while processes are being terminated.
         services=[
+            # First, so that they also learn what the others do when they start and stop.
+            *(
+                NotificationSender(
+                    name,
+                    notifier,
+                    settings.notifications[name],
+                    database=database,
+                    metrics=metrics,
+                )
+                for name, notifier in (notifiers or {}).items()
+            ),
             recovery,
             LogJanitor(database, logs, retention_days=settings.execution.log_retention_days),
             telemetry,
             executor,
+            hub,
             scheduler,
         ],
     )
@@ -157,6 +175,10 @@ def run_daemon(settings: Settings) -> None:
                 database,
                 provider=create_provider(settings.gpu),
                 api_key=api_key,
+                notifiers={
+                    name: create_notifier(name, config)
+                    for name, config in settings.notifications.items()
+                },
             )
             config = uvicorn.Config(
                 app,

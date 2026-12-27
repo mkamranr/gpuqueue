@@ -23,7 +23,7 @@ from gpuqueue.cli.support import (
 )
 from gpuqueue.sdk import GPUQueue, JobReceipt, JobStatus
 from gpuqueue.sdk.client import Priority
-from gpuqueue.sdk.models import Job, JobSummary, LogChunk
+from gpuqueue.sdk.models import Attempt, Job, JobSummary, LogChunk
 
 app = typer.Typer(no_args_is_help=True, help="Inspect and control jobs.")
 
@@ -42,6 +42,7 @@ def list_jobs(
         typer.Option(case_sensitive=False, help="Only this status; repeatable."),
     ] = None,
     priority: Annotated[Priority | None, typer.Option(help="Only this priority.")] = None,
+    group: Annotated[str | None, typer.Option(help="Only this group.")] = None,
     limit: Limit = 50,
     offset: Offset = 0,
     endpoint: EndpointOption = None,
@@ -50,7 +51,9 @@ def list_jobs(
 ) -> None:
     """List jobs, newest first."""
     with connect(endpoint, config) as queue:
-        page = queue.list_jobs(status=status, priority=priority, limit=limit, offset=offset)
+        page = queue.list_jobs(
+            status=status, priority=priority, group=group, limit=limit, offset=offset
+        )
     if output is OutputFormat.JSON:
         print_json(page)
         return
@@ -102,6 +105,33 @@ def retry(
     """Queue a job that failed, timed out, or was interrupted for another attempt."""
     with connect(endpoint, config) as queue:
         _print_receipt(queue.retry(job_id), output)
+
+
+@app.command()
+def pause(
+    job_id: JobID,
+    endpoint: EndpointOption = None,
+    config: ConfigOption = None,
+    output: OutputOption = OutputFormat.TEXT,
+) -> None:
+    """Hold back a waiting job, or ask a running one to save its work and exit.
+
+    A running job must have been submitted with --pausable.
+    """
+    with connect(endpoint, config) as queue:
+        _print_receipt(queue.pause(job_id), output)
+
+
+@app.command()
+def resume(
+    job_id: JobID,
+    endpoint: EndpointOption = None,
+    config: ConfigOption = None,
+    output: OutputOption = OutputFormat.TEXT,
+) -> None:
+    """Queue a paused job again."""
+    with connect(endpoint, config) as queue:
+        _print_receipt(queue.resume(job_id), output)
 
 
 @app.command()
@@ -190,7 +220,7 @@ def _follow(
         over = job.status.is_terminal
         if latest is not None:
             if attempt is not None:
-                over = over or latest.attempt_number > attempt or latest.status.is_terminal
+                over = over or latest.attempt_number > attempt or _has_ended(latest)
             current = current or latest.attempt_number
             while True:
                 chunk = queue.get_logs(
@@ -242,6 +272,10 @@ def events(
     _note_remaining(offset, len(page.items), page.pagination.total)
 
 
+def _has_ended(attempt: Attempt) -> bool:
+    return attempt.status.is_terminal or attempt.status is JobStatus.PAUSED
+
+
 def _note_remaining(offset: int, shown: int, total: int) -> None:
     if offset + shown < total:
         typer.echo(f"{total - offset - shown} more; use --offset {offset + shown}.", err=True)
@@ -260,18 +294,24 @@ def _percent(job: JobSummary) -> str | None:
 
 def _print_job(job: Job) -> None:
     progress = " ".join(filter(None, (_percent(job), job.progress_message)))
-    vram = job.resources.vram_gb
+    vram, peak, several = job.resources.vram_gb, job.peak_memory_mb, job.resources.gpu_count > 1
     fields: list[tuple[str, object]] = [
         ("ID", job.id),
         ("Name", job.name),
+        ("Group", job.group),
         ("Status", job.status),
         ("Error", job.error_message),
         ("Progress", progress or None),
         ("Priority", job.priority),
+        ("Submitted with", job.submitted_by and f"key '{job.submitted_by}'"),
         ("Command", shlex.join(job.command)),
         ("Directory", job.working_dir),
         ("GPU", job.resources.gpu),
-        ("VRAM", "unknown" if vram is None else f"{vram:g} GB"),
+        ("GPUs at once", job.resources.gpu_count if several else None),
+        ("VRAM", "unknown" if vram is None else f"{vram:g} GB{' per GPU' if several else ''}"),
+        ("Most VRAM used", None if peak is None else f"{peak / 1024:.1f} GB"),
+        ("Worker", job.resources.worker),
+        ("Placement", None if job.resources.placement == "any" else job.resources.placement),
         ("Exclusive", "yes" if job.resources.exclusive else None),
         ("Created", job.created_at),
         ("Started", job.started_at),
@@ -281,7 +321,8 @@ def _print_job(job: Job) -> None:
     if attempt := job.latest_attempt:
         fields += [
             ("Attempt", f"{attempt.attempt_number} of up to {job.execution.retries + 1}"),
-            ("Assigned GPU", attempt.gpu_uuid),
+            ("Assigned GPU", ", ".join(attempt.gpu_uuids) or attempt.gpu_uuid),
+            ("Runs on", attempt.worker),
             ("PID", attempt.pid),
             ("Exit code", attempt.exit_code),
         ]

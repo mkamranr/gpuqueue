@@ -1,0 +1,9222 @@
+{
+ "api": {
+  "components": {
+   "schemas": {
+    "AssignedJobResponse": {
+     "description": "One job on one GPU. A job that uses several GPUs appears once for each.",
+     "properties": {
+      "exclusive": {
+       "title": "Exclusive",
+       "type": "boolean"
+      },
+      "gpu_uuid": {
+       "title": "Gpu Uuid",
+       "type": "string"
+      },
+      "job": {
+       "$ref": "#/components/schemas/JobSummary"
+      },
+      "reserved_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reserved Memory Mb"
+      }
+     },
+     "required": [
+      "job",
+      "gpu_uuid",
+      "reserved_memory_mb",
+      "exclusive"
+     ],
+     "title": "AssignedJobResponse",
+     "type": "object"
+    },
+    "Assignment": {
+     "description": "An attempt to run.",
+     "properties": {
+      "attempt_id": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Attempt Id",
+       "type": "string"
+      },
+      "gpu_uuids": {
+       "items": {
+        "pattern": "^[\\x21-\\x7e]{1,96}$",
+        "type": "string"
+       },
+       "title": "Gpu Uuids",
+       "type": "array"
+      },
+      "job_id": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Job Id",
+       "type": "string"
+      },
+      "pid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pid"
+      },
+      "process_start_identity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Process Start Identity"
+      },
+      "progress_token": {
+       "title": "Progress Token",
+       "type": "string"
+      },
+      "spec": {
+       "additionalProperties": true,
+       "title": "Spec",
+       "type": "object"
+      },
+      "started_ago": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Started Ago"
+      }
+     },
+     "required": [
+      "job_id",
+      "attempt_id",
+      "gpu_uuids",
+      "spec",
+      "progress_token"
+     ],
+     "title": "Assignment",
+     "type": "object"
+    },
+    "AttemptReport": {
+     "description": "An attempt that the worker was told to start, until it is told to forget it.",
+     "properties": {
+      "attempt_id": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Attempt Id",
+       "type": "string"
+      },
+      "ended": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/EndReport"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "peak_memory_mb": {
+       "maxProperties": 64,
+       "patternProperties": {
+        "^[\\x21-\\x7e]{1,96}$": {
+         "type": "integer"
+        }
+       },
+       "title": "Peak Memory Mb",
+       "type": "object"
+      },
+      "pid": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pid"
+      },
+      "process_start_identity": {
+       "anyOf": [
+        {
+         "maxLength": 255,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Process Start Identity"
+      },
+      "started_ago": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Started Ago"
+      }
+     },
+     "required": [
+      "attempt_id"
+     ],
+     "title": "AttemptReport",
+     "type": "object"
+    },
+    "AttemptRequestsResponse": {
+     "description": "What is asked of a running job.",
+     "properties": {
+      "pause_requested": {
+       "title": "Pause Requested",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "pause_requested"
+     ],
+     "title": "AttemptRequestsResponse",
+     "type": "object"
+    },
+    "AttemptResponse": {
+     "properties": {
+      "attempt_number": {
+       "title": "Attempt Number",
+       "type": "integer"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "exit_code": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Exit Code"
+      },
+      "finished_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished At"
+      },
+      "gpu_uuid": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Uuid"
+      },
+      "gpu_uuids": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Gpu Uuids",
+       "type": "array"
+      },
+      "id": {
+       "title": "Id",
+       "type": "string"
+      },
+      "pid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pid"
+      },
+      "started_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Started At"
+      },
+      "status": {
+       "$ref": "#/components/schemas/AttemptStatus"
+      },
+      "termination_reason": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Termination Reason"
+      },
+      "worker": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Worker"
+      }
+     },
+     "required": [
+      "id",
+      "attempt_number",
+      "status",
+      "gpu_uuid",
+      "gpu_uuids",
+      "pid",
+      "exit_code",
+      "termination_reason",
+      "error_message",
+      "started_at",
+      "finished_at",
+      "worker"
+     ],
+     "title": "AttemptResponse",
+     "type": "object"
+    },
+    "AttemptStatus": {
+     "description": "Job states that describe one execution (an attempt is never queued or retried).",
+     "enum": [
+      "SCHEDULED",
+      "STARTING",
+      "RUNNING",
+      "PAUSING",
+      "PAUSED",
+      "CANCELLING",
+      "COMPLETED",
+      "FAILED",
+      "CANCELLED",
+      "TIMED_OUT",
+      "INTERRUPTED"
+     ],
+     "title": "AttemptStatus",
+     "type": "string"
+    },
+    "AuditRecordResponse": {
+     "properties": {
+      "action": {
+       "title": "Action",
+       "type": "string"
+      },
+      "actor": {
+       "title": "Actor",
+       "type": "string"
+      },
+      "at": {
+       "format": "date-time",
+       "title": "At",
+       "type": "string"
+      },
+      "id": {
+       "title": "Id",
+       "type": "integer"
+      },
+      "request_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Request Id"
+      },
+      "role": {
+       "$ref": "#/components/schemas/Role"
+      },
+      "target": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Target"
+      }
+     },
+     "required": [
+      "id",
+      "at",
+      "actor",
+      "role",
+      "action",
+      "target",
+      "request_id"
+     ],
+     "title": "AuditRecordResponse",
+     "type": "object"
+    },
+    "AuditResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/AuditRecordResponse"
+       },
+       "title": "Items",
+       "type": "array"
+      },
+      "pagination": {
+       "$ref": "#/components/schemas/Pagination"
+      }
+     },
+     "required": [
+      "items",
+      "pagination"
+     ],
+     "title": "AuditResponse",
+     "type": "object"
+    },
+    "BlockReason": {
+     "description": "Why nothing could be considered at all.",
+     "enum": [
+      "TELEMETRY_UNAVAILABLE",
+      "TELEMETRY_STALE",
+      "GPU_BACKEND_UNAVAILABLE",
+      "UNBOUNDED_JOBS_DISABLED",
+      "NO_ELIGIBLE_GPU",
+      "NOT_ENOUGH_GPUS",
+      "QUOTA_EXCEEDED",
+      "BEHIND_ANOTHER_JOB",
+      "WORKER_UNAVAILABLE",
+      "WORKER_DISABLED"
+     ],
+     "title": "BlockReason",
+     "type": "string"
+    },
+    "ComponentHealth": {
+     "properties": {
+      "detail": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Detail"
+      },
+      "status": {
+       "$ref": "#/components/schemas/HealthStatus"
+      }
+     },
+     "required": [
+      "status"
+     ],
+     "title": "ComponentHealth",
+     "type": "object"
+    },
+    "DayStatistics": {
+     "properties": {
+      "date": {
+       "format": "date",
+       "title": "Date",
+       "type": "string"
+      },
+      "outcomes": {
+       "additionalProperties": {
+        "type": "integer"
+       },
+       "propertyNames": {
+        "$ref": "#/components/schemas/JobStatus"
+       },
+       "title": "Outcomes",
+       "type": "object"
+      }
+     },
+     "required": [
+      "date",
+      "outcomes"
+     ],
+     "title": "DayStatistics",
+     "type": "object"
+    },
+    "DistributionResponse": {
+     "properties": {
+      "count": {
+       "title": "Count",
+       "type": "integer"
+      },
+      "median": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Median"
+      },
+      "p95": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "P95"
+      }
+     },
+     "required": [
+      "count",
+      "median",
+      "p95"
+     ],
+     "title": "DistributionResponse",
+     "type": "object"
+    },
+    "DurationResponse": {
+     "properties": {
+      "count": {
+       "title": "Count",
+       "type": "integer"
+      },
+      "last_seconds": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Seconds"
+      },
+      "max_seconds": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Max Seconds"
+      },
+      "mean_seconds": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mean Seconds"
+      }
+     },
+     "required": [
+      "count",
+      "mean_seconds",
+      "max_seconds",
+      "last_seconds"
+     ],
+     "title": "DurationResponse",
+     "type": "object"
+    },
+    "EndReport": {
+     "properties": {
+      "ago": {
+       "minimum": 0.0,
+       "title": "Ago",
+       "type": "number"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "maxLength": 2000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "exit_code": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Exit Code"
+      },
+      "status": {
+       "enum": [
+        "COMPLETED",
+        "FAILED",
+        "TIMED_OUT",
+        "INTERRUPTED",
+        "CANCELLED"
+       ],
+       "title": "Status",
+       "type": "string"
+      },
+      "termination_reason": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Termination Reason"
+      }
+     },
+     "required": [
+      "status",
+      "ago"
+     ],
+     "title": "EndReport",
+     "type": "object"
+    },
+    "ErrorBody": {
+     "properties": {
+      "code": {
+       "title": "Code",
+       "type": "string"
+      },
+      "details": {
+       "additionalProperties": true,
+       "default": {},
+       "title": "Details",
+       "type": "object"
+      },
+      "message": {
+       "title": "Message",
+       "type": "string"
+      }
+     },
+     "required": [
+      "code",
+      "message"
+     ],
+     "title": "ErrorBody",
+     "type": "object"
+    },
+    "ErrorResponse": {
+     "properties": {
+      "error": {
+       "$ref": "#/components/schemas/ErrorBody"
+      }
+     },
+     "required": [
+      "error"
+     ],
+     "title": "ErrorResponse",
+     "type": "object"
+    },
+    "EventListResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/EventResponse"
+       },
+       "title": "Items",
+       "type": "array"
+      },
+      "pagination": {
+       "$ref": "#/components/schemas/Pagination"
+      }
+     },
+     "required": [
+      "items",
+      "pagination"
+     ],
+     "title": "EventListResponse",
+     "type": "object"
+    },
+    "EventResponse": {
+     "properties": {
+      "attempt_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Attempt Id"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "event_type": {
+       "$ref": "#/components/schemas/EventType"
+      },
+      "payload": {
+       "additionalProperties": true,
+       "title": "Payload",
+       "type": "object"
+      },
+      "sequence": {
+       "title": "Sequence",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "sequence",
+      "event_type",
+      "attempt_id",
+      "payload",
+      "created_at"
+     ],
+     "title": "EventResponse",
+     "type": "object"
+    },
+    "EventType": {
+     "enum": [
+      "job.submitted",
+      "job.queued",
+      "job.waiting",
+      "job.scheduled",
+      "job.starting",
+      "job.started",
+      "job.progress_updated",
+      "job.pause_requested",
+      "job.pause_withdrawn",
+      "job.paused",
+      "job.cancellation_requested",
+      "job.cancelled",
+      "job.completed",
+      "job.failed",
+      "job.timed_out",
+      "job.interrupted",
+      "job.retry_scheduled",
+      "resource.reserved",
+      "resource.released",
+      "scheduler.no_eligible_gpu",
+      "scheduler.job_bypassed",
+      "scheduler.gpus_kept_free"
+     ],
+     "title": "EventType",
+     "type": "string"
+    },
+    "ExecutionMetrics": {
+     "properties": {
+      "durations": {
+       "$ref": "#/components/schemas/DurationResponse"
+      },
+      "finished_attempts": {
+       "additionalProperties": {
+        "type": "integer"
+       },
+       "propertyNames": {
+        "$ref": "#/components/schemas/AttemptStatus"
+       },
+       "title": "Finished Attempts",
+       "type": "object"
+      }
+     },
+     "required": [
+      "durations",
+      "finished_attempts"
+     ],
+     "title": "ExecutionMetrics",
+     "type": "object"
+    },
+    "ExecutionPolicy": {
+     "additionalProperties": false,
+     "description": "How a job is run. ``None`` means \"use the server default\".",
+     "properties": {
+      "pausable": {
+       "default": false,
+       "title": "Pausable",
+       "type": "boolean"
+      },
+      "retries": {
+       "default": 0,
+       "minimum": 0.0,
+       "title": "Retries",
+       "type": "integer"
+      },
+      "termination_grace_seconds": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Termination Grace Seconds"
+      },
+      "timeout_seconds": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Timeout Seconds"
+      }
+     },
+     "title": "ExecutionPolicy",
+     "type": "object"
+    },
+    "GPUHistory": {
+     "properties": {
+      "samples": {
+       "items": {
+        "$ref": "#/components/schemas/GPUHistorySample"
+       },
+       "title": "Samples",
+       "type": "array"
+      },
+      "uuid": {
+       "title": "Uuid",
+       "type": "string"
+      }
+     },
+     "required": [
+      "uuid",
+      "samples"
+     ],
+     "title": "GPUHistory",
+     "type": "object"
+    },
+    "GPUHistoryResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/GPUHistory"
+       },
+       "title": "Items",
+       "type": "array"
+      },
+      "sample_interval_seconds": {
+       "title": "Sample Interval Seconds",
+       "type": "number"
+      }
+     },
+     "required": [
+      "sample_interval_seconds",
+      "items"
+     ],
+     "title": "GPUHistoryResponse",
+     "type": "object"
+    },
+    "GPUHistorySample": {
+     "description": "Null means the value was not reported, or that the GPU could not be read.",
+     "properties": {
+      "gpu_utilization_percent": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Utilization Percent"
+      },
+      "power_watts": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Power Watts"
+      },
+      "sampled_at": {
+       "format": "date-time",
+       "title": "Sampled At",
+       "type": "string"
+      },
+      "temperature_celsius": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Temperature Celsius"
+      },
+      "used_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Used Memory Mb"
+      }
+     },
+     "required": [
+      "sampled_at"
+     ],
+     "title": "GPUHistorySample",
+     "type": "object"
+    },
+    "GPUListResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/GPUResponse"
+       },
+       "title": "Items",
+       "type": "array"
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "title": "GPUListResponse",
+     "type": "object"
+    },
+    "GPUMetricsResponse": {
+     "description": "Null means the device does not report the value.",
+     "properties": {
+      "free_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Free Memory Mb"
+      },
+      "gpu_utilization_percent": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Utilization Percent"
+      },
+      "memory_utilization_percent": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Memory Utilization Percent"
+      },
+      "power_watts": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Power Watts"
+      },
+      "temperature_celsius": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Temperature Celsius"
+      },
+      "used_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Used Memory Mb"
+      }
+     },
+     "required": [
+      "used_memory_mb",
+      "free_memory_mb",
+      "gpu_utilization_percent",
+      "memory_utilization_percent",
+      "temperature_celsius",
+      "power_watts"
+     ],
+     "title": "GPUMetricsResponse",
+     "type": "object"
+    },
+    "GPUReport": {
+     "properties": {
+      "error": {
+       "anyOf": [
+        {
+         "maxLength": 2000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error"
+      },
+      "free_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Free Memory Mb"
+      },
+      "gpu_utilization_percent": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Utilization Percent"
+      },
+      "index": {
+       "minimum": 0.0,
+       "title": "Index",
+       "type": "integer"
+      },
+      "memory_utilization_percent": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Memory Utilization Percent"
+      },
+      "name": {
+       "maxLength": 255,
+       "title": "Name",
+       "type": "string"
+      },
+      "power_watts": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Power Watts"
+      },
+      "temperature_celsius": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Temperature Celsius"
+      },
+      "total_memory_mb": {
+       "exclusiveMinimum": 0.0,
+       "title": "Total Memory Mb",
+       "type": "integer"
+      },
+      "used_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Used Memory Mb"
+      },
+      "uuid": {
+       "pattern": "^[\\x21-\\x7e]{1,96}$",
+       "title": "Uuid",
+       "type": "string"
+      }
+     },
+     "required": [
+      "uuid",
+      "index",
+      "name",
+      "total_memory_mb"
+     ],
+     "title": "GPUReport",
+     "type": "object"
+    },
+    "GPUReservationsResponse": {
+     "description": "Claims by GPUQueue's own jobs. This is bookkeeping, not measured memory use.",
+     "properties": {
+      "count": {
+       "title": "Count",
+       "type": "integer"
+      },
+      "declared_memory_mb": {
+       "title": "Declared Memory Mb",
+       "type": "integer"
+      },
+      "exclusive": {
+       "title": "Exclusive",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "count",
+      "declared_memory_mb",
+      "exclusive"
+     ],
+     "title": "GPUReservationsResponse",
+     "type": "object"
+    },
+    "GPUResponse": {
+     "properties": {
+      "enabled": {
+       "title": "Enabled",
+       "type": "boolean"
+      },
+      "index": {
+       "title": "Index",
+       "type": "integer"
+      },
+      "last_seen_at": {
+       "format": "date-time",
+       "title": "Last Seen At",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "reservations": {
+       "$ref": "#/components/schemas/GPUReservationsResponse"
+      },
+      "telemetry": {
+       "$ref": "#/components/schemas/GPUTelemetryResponse"
+      },
+      "total_memory_mb": {
+       "title": "Total Memory Mb",
+       "type": "integer"
+      },
+      "uuid": {
+       "title": "Uuid",
+       "type": "string"
+      },
+      "worker": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Worker"
+      }
+     },
+     "required": [
+      "uuid",
+      "worker",
+      "index",
+      "name",
+      "total_memory_mb",
+      "enabled",
+      "last_seen_at",
+      "reservations",
+      "telemetry"
+     ],
+     "title": "GPUResponse",
+     "type": "object"
+    },
+    "GPUTelemetryResponse": {
+     "properties": {
+      "detail": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Detail"
+      },
+      "metrics": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/GPUMetricsResponse"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "sampled_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sampled At"
+      },
+      "status": {
+       "$ref": "#/components/schemas/TelemetryStatus"
+      }
+     },
+     "required": [
+      "status"
+     ],
+     "title": "GPUTelemetryResponse",
+     "type": "object"
+    },
+    "GPUUsage": {
+     "properties": {
+      "job_seconds": {
+       "title": "Job Seconds",
+       "type": "number"
+      },
+      "uuid": {
+       "title": "Uuid",
+       "type": "string"
+      }
+     },
+     "required": [
+      "uuid",
+      "job_seconds"
+     ],
+     "title": "GPUUsage",
+     "type": "object"
+    },
+    "HealthComponents": {
+     "properties": {
+      "database": {
+       "$ref": "#/components/schemas/ComponentHealth"
+      },
+      "gpu_backend": {
+       "$ref": "#/components/schemas/ComponentHealth"
+      },
+      "scheduler": {
+       "$ref": "#/components/schemas/ComponentHealth"
+      }
+     },
+     "required": [
+      "database",
+      "gpu_backend",
+      "scheduler"
+     ],
+     "title": "HealthComponents",
+     "type": "object"
+    },
+    "HealthResponse": {
+     "properties": {
+      "components": {
+       "$ref": "#/components/schemas/HealthComponents"
+      },
+      "status": {
+       "$ref": "#/components/schemas/HealthStatus"
+      },
+      "version": {
+       "title": "Version",
+       "type": "string"
+      }
+     },
+     "required": [
+      "status",
+      "version",
+      "components"
+     ],
+     "title": "HealthResponse",
+     "type": "object"
+    },
+    "HealthStatus": {
+     "enum": [
+      "ok",
+      "degraded",
+      "error",
+      "unknown"
+     ],
+     "title": "HealthStatus",
+     "type": "string"
+    },
+    "HoldResponse": {
+     "description": "GPUs on which nothing new starts until one waiting job has them.",
+     "properties": {
+      "gpu_uuids": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Gpu Uuids",
+       "type": "array"
+      },
+      "job_id": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "job_id",
+      "gpu_uuids"
+     ],
+     "title": "HoldResponse",
+     "type": "object"
+    },
+    "IdentityResponse": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "role": {
+       "$ref": "#/components/schemas/Role"
+      }
+     },
+     "required": [
+      "name",
+      "role"
+     ],
+     "title": "IdentityResponse",
+     "type": "object"
+    },
+    "JobLimits": {
+     "properties": {
+      "allow_unbounded_jobs": {
+       "title": "Allow Unbounded Jobs",
+       "type": "boolean"
+      },
+      "default_termination_grace_seconds": {
+       "title": "Default Termination Grace Seconds",
+       "type": "number"
+      },
+      "default_timeout_seconds": {
+       "title": "Default Timeout Seconds",
+       "type": "integer"
+      },
+      "gpu_safety_margin_gb": {
+       "title": "Gpu Safety Margin Gb",
+       "type": "number"
+      },
+      "max_log_size_mb": {
+       "title": "Max Log Size Mb",
+       "type": "integer"
+      },
+      "max_retries": {
+       "title": "Max Retries",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "max_retries",
+      "default_timeout_seconds",
+      "default_termination_grace_seconds",
+      "max_log_size_mb",
+      "allow_unbounded_jobs",
+      "gpu_safety_margin_gb"
+     ],
+     "title": "JobLimits",
+     "type": "object"
+    },
+    "JobListResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/JobSummary"
+       },
+       "title": "Items",
+       "type": "array"
+      },
+      "pagination": {
+       "$ref": "#/components/schemas/Pagination"
+      }
+     },
+     "required": [
+      "items",
+      "pagination"
+     ],
+     "title": "JobListResponse",
+     "type": "object"
+    },
+    "JobPriority": {
+     "description": "Named priorities. The numeric values are persisted; never renumber them.",
+     "enum": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "title": "JobPriority",
+     "type": "integer"
+    },
+    "JobResponse": {
+     "properties": {
+      "command": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Command",
+       "type": "array"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "environment_variables": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Environment Variables",
+       "type": "array"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "execution": {
+       "$ref": "#/components/schemas/ExecutionPolicy"
+      },
+      "finished_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished At"
+      },
+      "group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
+      },
+      "id": {
+       "title": "Id",
+       "type": "string"
+      },
+      "latest_attempt": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/AttemptResponse"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "metadata": {
+       "additionalProperties": true,
+       "title": "Metadata",
+       "type": "object"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Name"
+      },
+      "peak_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Peak Memory Mb"
+      },
+      "priority": {
+       "title": "Priority",
+       "type": "string"
+      },
+      "progress_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Message"
+      },
+      "progress_percent": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Percent"
+      },
+      "progress_updated_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Updated At"
+      },
+      "resources": {
+       "$ref": "#/components/schemas/ResourceRequest"
+      },
+      "result": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Result"
+      },
+      "retry_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Retry At"
+      },
+      "started_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Started At"
+      },
+      "status": {
+       "$ref": "#/components/schemas/JobStatus"
+      },
+      "submitted_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Submitted By"
+      },
+      "updated_at": {
+       "format": "date-time",
+       "title": "Updated At",
+       "type": "string"
+      },
+      "working_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Working Dir"
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "group",
+      "status",
+      "priority",
+      "progress_percent",
+      "progress_message",
+      "progress_updated_at",
+      "error_message",
+      "created_at",
+      "updated_at",
+      "started_at",
+      "finished_at",
+      "retry_at",
+      "submitted_by",
+      "command",
+      "working_dir",
+      "resources",
+      "execution",
+      "environment_variables",
+      "metadata",
+      "result",
+      "latest_attempt",
+      "peak_memory_mb"
+     ],
+     "title": "JobResponse",
+     "type": "object"
+    },
+    "JobSpec": {
+     "additionalProperties": false,
+     "description": "What the user asked to run.\n\nThis validates structure only. Rules that depend on the host or on server policy (whether the\nworking directory exists, retry limits, unbounded VRAM) belong to job submission.",
+     "properties": {
+      "command": {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "title": "Command",
+       "type": "array"
+      },
+      "environment": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "title": "Environment",
+       "type": "object"
+      },
+      "execution": {
+       "$ref": "#/components/schemas/ExecutionPolicy",
+       "default": {
+        "pausable": false,
+        "retries": 0
+       }
+      },
+      "group": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
+      },
+      "metadata": {
+       "additionalProperties": true,
+       "title": "Metadata",
+       "type": "object"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Name"
+      },
+      "priority": {
+       "default": "normal",
+       "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical"
+       ],
+       "type": "string"
+      },
+      "resources": {
+       "$ref": "#/components/schemas/ResourceRequest",
+       "default": {
+        "exclusive": false,
+        "gpu": "auto",
+        "gpu_count": 1,
+        "placement": "any"
+       }
+      },
+      "working_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Working Dir"
+      }
+     },
+     "required": [
+      "command"
+     ],
+     "title": "JobSpec",
+     "type": "object"
+    },
+    "JobStatus": {
+     "enum": [
+      "QUEUED",
+      "WAITING",
+      "SCHEDULED",
+      "STARTING",
+      "RUNNING",
+      "PAUSING",
+      "PAUSED",
+      "CANCELLING",
+      "RETRY_WAIT",
+      "COMPLETED",
+      "FAILED",
+      "CANCELLED",
+      "TIMED_OUT",
+      "INTERRUPTED"
+     ],
+     "title": "JobStatus",
+     "type": "string"
+    },
+    "JobStatusResponse": {
+     "description": "Returned when a request about a job is accepted.",
+     "properties": {
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "id": {
+       "title": "Id",
+       "type": "string"
+      },
+      "status": {
+       "$ref": "#/components/schemas/JobStatus"
+      }
+     },
+     "required": [
+      "id",
+      "status",
+      "created_at"
+     ],
+     "title": "JobStatusResponse",
+     "type": "object"
+    },
+    "JobSummary": {
+     "properties": {
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "finished_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished At"
+      },
+      "group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
+      },
+      "id": {
+       "title": "Id",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Name"
+      },
+      "priority": {
+       "title": "Priority",
+       "type": "string"
+      },
+      "progress_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Message"
+      },
+      "progress_percent": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Percent"
+      },
+      "progress_updated_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Updated At"
+      },
+      "retry_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Retry At"
+      },
+      "started_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Started At"
+      },
+      "status": {
+       "$ref": "#/components/schemas/JobStatus"
+      },
+      "submitted_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Submitted By"
+      },
+      "updated_at": {
+       "format": "date-time",
+       "title": "Updated At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "group",
+      "status",
+      "priority",
+      "progress_percent",
+      "progress_message",
+      "progress_updated_at",
+      "error_message",
+      "created_at",
+      "updated_at",
+      "started_at",
+      "finished_at",
+      "retry_at",
+      "submitted_by"
+     ],
+     "title": "JobSummary",
+     "type": "object"
+    },
+    "KeyCreate": {
+     "additionalProperties": false,
+     "properties": {
+      "expires_in_days": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "maximum": 3650.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expires In Days"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "role": {
+       "$ref": "#/components/schemas/Role"
+      }
+     },
+     "required": [
+      "name",
+      "role"
+     ],
+     "title": "KeyCreate",
+     "type": "object"
+    },
+    "KeyListResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/KeyResponse"
+       },
+       "title": "Items",
+       "type": "array"
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "title": "KeyListResponse",
+     "type": "object"
+    },
+    "KeyRenewal": {
+     "additionalProperties": false,
+     "properties": {
+      "expires_in_days": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "maximum": 3650.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expires In Days"
+      }
+     },
+     "title": "KeyRenewal",
+     "type": "object"
+    },
+    "KeyResponse": {
+     "properties": {
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "expires_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expires At"
+      },
+      "last_used_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Used At"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "role": {
+       "$ref": "#/components/schemas/Role"
+      }
+     },
+     "required": [
+      "name",
+      "role",
+      "created_at",
+      "expires_at",
+      "last_used_at"
+     ],
+     "title": "KeyResponse",
+     "type": "object"
+    },
+    "KeySecretResponse": {
+     "properties": {
+      "key": {
+       "$ref": "#/components/schemas/KeyResponse"
+      },
+      "secret": {
+       "title": "Secret",
+       "type": "string"
+      }
+     },
+     "required": [
+      "key",
+      "secret"
+     ],
+     "title": "KeySecretResponse",
+     "type": "object"
+    },
+    "LogPosition": {
+     "properties": {
+      "next_offset": {
+       "title": "Next Offset",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "next_offset"
+     ],
+     "title": "LogPosition",
+     "type": "object"
+    },
+    "LogResponse": {
+     "properties": {
+      "attempt": {
+       "title": "Attempt",
+       "type": "integer"
+      },
+      "end_offset": {
+       "title": "End Offset",
+       "type": "integer"
+      },
+      "next_offset": {
+       "title": "Next Offset",
+       "type": "integer"
+      },
+      "offset": {
+       "title": "Offset",
+       "type": "integer"
+      },
+      "stream": {
+       "$ref": "#/components/schemas/LogStream"
+      },
+      "text": {
+       "title": "Text",
+       "type": "string"
+      }
+     },
+     "required": [
+      "attempt",
+      "stream",
+      "text",
+      "offset",
+      "next_offset",
+      "end_offset"
+     ],
+     "title": "LogResponse",
+     "type": "object"
+    },
+    "LogStream": {
+     "enum": [
+      "stdout",
+      "stderr"
+     ],
+     "title": "LogStream",
+     "type": "string"
+    },
+    "MemoryEstimateResponse": {
+     "properties": {
+      "highest_peak_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Highest Peak Mb"
+      },
+      "runs": {
+       "title": "Runs",
+       "type": "integer"
+      },
+      "vram_gb": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Vram Gb"
+      }
+     },
+     "required": [
+      "runs",
+      "highest_peak_mb",
+      "vram_gb"
+     ],
+     "title": "MemoryEstimateResponse",
+     "type": "object"
+    },
+    "Pagination": {
+     "properties": {
+      "limit": {
+       "title": "Limit",
+       "type": "integer"
+      },
+      "offset": {
+       "title": "Offset",
+       "type": "integer"
+      },
+      "total": {
+       "title": "Total",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "total",
+      "limit",
+      "offset"
+     ],
+     "title": "Pagination",
+     "type": "object"
+    },
+    "Placement": {
+     "description": "Which GPUs suit a job, given where other jobs of its group are.",
+     "enum": [
+      "any",
+      "pack",
+      "spread",
+      "separate"
+     ],
+     "title": "Placement",
+     "type": "string"
+    },
+    "ProgressResponse": {
+     "properties": {
+      "progress_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Message"
+      },
+      "progress_percent": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Percent"
+      },
+      "progress_updated_at": {
+       "format": "date-time",
+       "title": "Progress Updated At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "progress_percent",
+      "progress_message",
+      "progress_updated_at"
+     ],
+     "title": "ProgressResponse",
+     "type": "object"
+    },
+    "ProgressUpdate": {
+     "additionalProperties": false,
+     "description": "A field that is left out keeps its value; null clears it.",
+     "properties": {
+      "progress_message": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Message"
+      },
+      "progress_percent": {
+       "anyOf": [
+        {
+         "maximum": 100.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Progress Percent"
+      }
+     },
+     "title": "ProgressUpdate",
+     "type": "object"
+    },
+    "QueueResponse": {
+     "properties": {
+      "assigned": {
+       "items": {
+        "$ref": "#/components/schemas/AssignedJobResponse"
+       },
+       "title": "Assigned",
+       "type": "array"
+      },
+      "hold": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/HoldResponse"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "paused": {
+       "items": {
+        "$ref": "#/components/schemas/JobSummary"
+       },
+       "title": "Paused",
+       "type": "array"
+      },
+      "retrying": {
+       "items": {
+        "$ref": "#/components/schemas/JobSummary"
+       },
+       "title": "Retrying",
+       "type": "array"
+      },
+      "waiting": {
+       "items": {
+        "$ref": "#/components/schemas/QueuedJobResponse"
+       },
+       "title": "Waiting",
+       "type": "array"
+      },
+      "waiting_total": {
+       "title": "Waiting Total",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "assigned",
+      "waiting",
+      "waiting_total",
+      "retrying",
+      "paused",
+      "hold"
+     ],
+     "title": "QueueResponse",
+     "type": "object"
+    },
+    "QueuedJobResponse": {
+     "properties": {
+      "details": {
+       "additionalProperties": true,
+       "description": "The figures or names behind some of the reasons.",
+       "title": "Details",
+       "type": "object"
+      },
+      "exclusive": {
+       "title": "Exclusive",
+       "type": "boolean"
+      },
+      "gpu_count": {
+       "title": "Gpu Count",
+       "type": "integer"
+      },
+      "gpus": {
+       "items": {
+        "$ref": "#/components/schemas/RejectionResponse"
+       },
+       "title": "Gpus",
+       "type": "array"
+      },
+      "job": {
+       "$ref": "#/components/schemas/JobSummary"
+      },
+      "priority_raised_by": {
+       "title": "Priority Raised By",
+       "type": "number"
+      },
+      "reason": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/BlockReason"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "required_memory_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Required Memory Mb"
+      }
+     },
+     "required": [
+      "job",
+      "required_memory_mb",
+      "gpu_count",
+      "exclusive",
+      "priority_raised_by",
+      "reason",
+      "details",
+      "gpus"
+     ],
+     "title": "QueuedJobResponse",
+     "type": "object"
+    },
+    "RecoveryMetrics": {
+     "description": "Attempts that an earlier daemon left unfinished.",
+     "properties": {
+      "interrupted_attempts": {
+       "title": "Interrupted Attempts",
+       "type": "integer"
+      },
+      "surviving_attempts": {
+       "title": "Surviving Attempts",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "interrupted_attempts",
+      "surviving_attempts"
+     ],
+     "title": "RecoveryMetrics",
+     "type": "object"
+    },
+    "RejectionCode": {
+     "description": "Why one GPU was unsuitable.",
+     "enum": [
+      "NOT_DETECTED",
+      "DISABLED",
+      "UNREADABLE",
+      "EXCLUSIVELY_RESERVED",
+      "IN_USE",
+      "EXCEEDS_CAPACITY",
+      "INSUFFICIENT_MEMORY",
+      "SAME_GROUP",
+      "KEPT_FREE"
+     ],
+     "title": "RejectionCode",
+     "type": "string"
+    },
+    "RejectionResponse": {
+     "description": "Why one GPU is unsuitable now.",
+     "properties": {
+      "available_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Available Mb"
+      },
+      "code": {
+       "$ref": "#/components/schemas/RejectionCode"
+      },
+      "gpu": {
+       "title": "Gpu",
+       "type": "string"
+      },
+      "required_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Required Mb"
+      },
+      "usable_mb": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Usable Mb"
+      }
+     },
+     "required": [
+      "gpu",
+      "code"
+     ],
+     "title": "RejectionResponse",
+     "type": "object"
+    },
+    "ReservationMetrics": {
+     "properties": {
+      "count": {
+       "title": "Count",
+       "type": "integer"
+      },
+      "declared_memory_mb": {
+       "title": "Declared Memory Mb",
+       "type": "integer"
+      },
+      "exclusive_count": {
+       "title": "Exclusive Count",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "count",
+      "declared_memory_mb",
+      "exclusive_count"
+     ],
+     "title": "ReservationMetrics",
+     "type": "object"
+    },
+    "ResourceRequest": {
+     "additionalProperties": false,
+     "description": "Resources a job declares it needs: a scheduling contract, not an enforced limit.",
+     "properties": {
+      "cpu_cores": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cpu Cores"
+      },
+      "exclusive": {
+       "default": false,
+       "title": "Exclusive",
+       "type": "boolean"
+      },
+      "gpu": {
+       "anyOf": [
+        {
+         "const": "auto",
+         "type": "string"
+        },
+        {
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "pattern": "^GPU-[A-Za-z0-9-]+$",
+         "type": "string"
+        },
+        {
+         "items": {
+          "anyOf": [
+           {
+            "minimum": 0.0,
+            "type": "integer"
+           },
+           {
+            "pattern": "^GPU-[A-Za-z0-9-]+$",
+            "type": "string"
+           }
+          ]
+         },
+         "type": "array"
+        }
+       ],
+       "default": "auto",
+       "title": "Gpu"
+      },
+      "gpu_count": {
+       "default": 1,
+       "maximum": 64.0,
+       "minimum": 1.0,
+       "title": "Gpu Count",
+       "type": "integer"
+      },
+      "placement": {
+       "$ref": "#/components/schemas/Placement",
+       "default": "any"
+      },
+      "system_ram_gb": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "System Ram Gb"
+      },
+      "vram_gb": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Vram Gb"
+      },
+      "worker": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Worker"
+      }
+     },
+     "title": "ResourceRequest",
+     "type": "object"
+    },
+    "Role": {
+     "description": "What a key allows. Each role includes those before it.",
+     "enum": [
+      "monitor",
+      "viewer",
+      "submitter",
+      "admin"
+     ],
+     "title": "Role",
+     "type": "string"
+    },
+    "SchedulerMetrics": {
+     "properties": {
+      "cycles": {
+       "$ref": "#/components/schemas/DurationResponse"
+      },
+      "delays": {
+       "$ref": "#/components/schemas/DurationResponse"
+      },
+      "failed_cycles": {
+       "title": "Failed Cycles",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "cycles",
+      "failed_cycles",
+      "delays"
+     ],
+     "title": "SchedulerMetrics",
+     "type": "object"
+    },
+    "StatisticsResponse": {
+     "properties": {
+      "days": {
+       "items": {
+        "$ref": "#/components/schemas/DayStatistics"
+       },
+       "title": "Days",
+       "type": "array"
+      },
+      "gpus": {
+       "items": {
+        "$ref": "#/components/schemas/GPUUsage"
+       },
+       "title": "Gpus",
+       "type": "array"
+      },
+      "run_seconds": {
+       "$ref": "#/components/schemas/DistributionResponse"
+      },
+      "since": {
+       "format": "date-time",
+       "title": "Since",
+       "type": "string"
+      },
+      "until": {
+       "format": "date-time",
+       "title": "Until",
+       "type": "string"
+      },
+      "wait_seconds": {
+       "$ref": "#/components/schemas/DistributionResponse"
+      }
+     },
+     "required": [
+      "since",
+      "until",
+      "days",
+      "wait_seconds",
+      "run_seconds",
+      "gpus"
+     ],
+     "title": "StatisticsResponse",
+     "type": "object"
+    },
+    "SyncRequest": {
+     "properties": {
+      "accepted": {
+       "default": [],
+       "items": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 1000,
+       "title": "Accepted",
+       "type": "array"
+      },
+      "attempts": {
+       "default": [],
+       "items": {
+        "$ref": "#/components/schemas/AttemptReport"
+       },
+       "maxItems": 1000,
+       "title": "Attempts",
+       "type": "array"
+      },
+      "capabilities": {
+       "$ref": "#/components/schemas/WorkerCapabilities"
+      },
+      "leaving": {
+       "default": false,
+       "title": "Leaving",
+       "type": "boolean"
+      },
+      "machine_id": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Machine Id",
+       "type": "string"
+      },
+      "protocol": {
+       "title": "Protocol",
+       "type": "integer"
+      },
+      "refused": {
+       "additionalProperties": {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       "maxProperties": 1000,
+       "propertyNames": {
+        "maxLength": 64,
+        "minLength": 1
+       },
+       "title": "Refused",
+       "type": "object"
+      },
+      "sequence": {
+       "minimum": 1.0,
+       "title": "Sequence",
+       "type": "integer"
+      },
+      "session": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Session",
+       "type": "string"
+      },
+      "telemetry": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/TelemetryReport"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "protocol",
+      "session",
+      "sequence",
+      "machine_id",
+      "capabilities"
+     ],
+     "title": "SyncRequest",
+     "type": "object"
+    },
+    "SyncResponse": {
+     "description": "What the worker should do. Order matters: ``forget`` comes first.",
+     "properties": {
+      "adopt": {
+       "default": [],
+       "items": {
+        "$ref": "#/components/schemas/Assignment"
+       },
+       "title": "Adopt",
+       "type": "array"
+      },
+      "forget": {
+       "default": [],
+       "items": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       "title": "Forget",
+       "type": "array"
+      },
+      "offers": {
+       "default": [],
+       "items": {
+        "$ref": "#/components/schemas/Assignment"
+       },
+       "title": "Offers",
+       "type": "array"
+      },
+      "start": {
+       "default": [],
+       "items": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       "title": "Start",
+       "type": "array"
+      },
+      "stop": {
+       "default": [],
+       "items": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       "title": "Stop",
+       "type": "array"
+      }
+     },
+     "title": "SyncResponse",
+     "type": "object"
+    },
+    "SystemInfoResponse": {
+     "properties": {
+      "cpu_count": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cpu Count"
+      },
+      "default_worker": {
+       "title": "Default Worker",
+       "type": "string"
+      },
+      "gpu_driver_version": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Driver Version"
+      },
+      "job_limits": {
+       "$ref": "#/components/schemas/JobLimits"
+      },
+      "platform": {
+       "title": "Platform",
+       "type": "string"
+      },
+      "python_version": {
+       "title": "Python Version",
+       "type": "string"
+      },
+      "started_at": {
+       "format": "date-time",
+       "title": "Started At",
+       "type": "string"
+      },
+      "uptime_seconds": {
+       "title": "Uptime Seconds",
+       "type": "number"
+      },
+      "version": {
+       "title": "Version",
+       "type": "string"
+      }
+     },
+     "required": [
+      "version",
+      "python_version",
+      "platform",
+      "cpu_count",
+      "gpu_driver_version",
+      "started_at",
+      "uptime_seconds",
+      "job_limits",
+      "default_worker"
+     ],
+     "title": "SystemInfoResponse",
+     "type": "object"
+    },
+    "SystemMetricsResponse": {
+     "properties": {
+      "active_attempts": {
+       "title": "Active Attempts",
+       "type": "integer"
+      },
+      "execution": {
+       "$ref": "#/components/schemas/ExecutionMetrics"
+      },
+      "gpus": {
+       "items": {
+        "$ref": "#/components/schemas/GPUResponse"
+       },
+       "title": "Gpus",
+       "type": "array"
+      },
+      "jobs_by_status": {
+       "additionalProperties": {
+        "type": "integer"
+       },
+       "propertyNames": {
+        "$ref": "#/components/schemas/JobStatus"
+       },
+       "title": "Jobs By Status",
+       "type": "object"
+      },
+      "recovery": {
+       "$ref": "#/components/schemas/RecoveryMetrics"
+      },
+      "reservations": {
+       "$ref": "#/components/schemas/ReservationMetrics"
+      },
+      "scheduler": {
+       "$ref": "#/components/schemas/SchedulerMetrics"
+      },
+      "since": {
+       "format": "date-time",
+       "title": "Since",
+       "type": "string"
+      }
+     },
+     "required": [
+      "since",
+      "jobs_by_status",
+      "active_attempts",
+      "scheduler",
+      "execution",
+      "reservations",
+      "recovery",
+      "gpus"
+     ],
+     "title": "SystemMetricsResponse",
+     "type": "object"
+    },
+    "TelemetryReport": {
+     "properties": {
+      "backend_error": {
+       "anyOf": [
+        {
+         "maxLength": 2000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Backend Error"
+      },
+      "driver_version": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Driver Version"
+      },
+      "gpus": {
+       "items": {
+        "$ref": "#/components/schemas/GPUReport"
+       },
+       "maxItems": 256,
+       "title": "Gpus",
+       "type": "array"
+      },
+      "problems": {
+       "default": [],
+       "items": {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       "maxItems": 256,
+       "title": "Problems",
+       "type": "array"
+      },
+      "sampled_ago": {
+       "minimum": 0.0,
+       "title": "Sampled Ago",
+       "type": "number"
+      }
+     },
+     "required": [
+      "sampled_ago",
+      "gpus"
+     ],
+     "title": "TelemetryReport",
+     "type": "object"
+    },
+    "TelemetryStatus": {
+     "enum": [
+      "ok",
+      "stale",
+      "unavailable"
+     ],
+     "title": "TelemetryStatus",
+     "type": "string"
+    },
+    "VersionResponse": {
+     "properties": {
+      "api_version": {
+       "default": "v1",
+       "title": "Api Version",
+       "type": "string"
+      },
+      "version": {
+       "title": "Version",
+       "type": "string"
+      }
+     },
+     "required": [
+      "version"
+     ],
+     "title": "VersionResponse",
+     "type": "object"
+    },
+    "WorkerCapabilities": {
+     "description": "What a worker says about its machine. Its GPUs are recorded separately.",
+     "properties": {
+      "cpu_count": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cpu Count"
+      },
+      "hostname": {
+       "maxLength": 255,
+       "title": "Hostname",
+       "type": "string"
+      },
+      "memory_mb": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Memory Mb"
+      },
+      "platform": {
+       "maxLength": 255,
+       "title": "Platform",
+       "type": "string"
+      },
+      "python_version": {
+       "maxLength": 64,
+       "title": "Python Version",
+       "type": "string"
+      },
+      "version": {
+       "maxLength": 64,
+       "title": "Version",
+       "type": "string"
+      }
+     },
+     "required": [
+      "version",
+      "hostname",
+      "platform",
+      "python_version"
+     ],
+     "title": "WorkerCapabilities",
+     "type": "object"
+    },
+    "WorkerCreate": {
+     "additionalProperties": false,
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "WorkerCreate",
+     "type": "object"
+    },
+    "WorkerIdentity": {
+     "description": "Answers a worker that asks whether its token is good.",
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "protocol": {
+       "title": "Protocol",
+       "type": "integer"
+      },
+      "version": {
+       "title": "Version",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "version",
+      "protocol"
+     ],
+     "title": "WorkerIdentity",
+     "type": "object"
+    },
+    "WorkerListResponse": {
+     "properties": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/WorkerResponse"
+       },
+       "title": "Items",
+       "type": "array"
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "title": "WorkerListResponse",
+     "type": "object"
+    },
+    "WorkerResponse": {
+     "properties": {
+      "active_attempts": {
+       "title": "Active Attempts",
+       "type": "integer"
+      },
+      "capabilities": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/WorkerCapabilities"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "detail": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Detail"
+      },
+      "enabled": {
+       "title": "Enabled",
+       "type": "boolean"
+      },
+      "gpu_count": {
+       "title": "Gpu Count",
+       "type": "integer"
+      },
+      "gpu_driver_version": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gpu Driver Version"
+      },
+      "last_seen_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Seen At"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "status": {
+       "$ref": "#/components/schemas/WorkerStatus"
+      }
+     },
+     "required": [
+      "name",
+      "status",
+      "enabled",
+      "detail",
+      "gpu_count",
+      "active_attempts",
+      "created_at",
+      "last_seen_at",
+      "gpu_driver_version",
+      "capabilities"
+     ],
+     "title": "WorkerResponse",
+     "type": "object"
+    },
+    "WorkerStatus": {
+     "enum": [
+      "new",
+      "online",
+      "offline"
+     ],
+     "title": "WorkerStatus",
+     "type": "string"
+    },
+    "WorkerTokenResponse": {
+     "properties": {
+      "token": {
+       "title": "Token",
+       "type": "string"
+      },
+      "worker": {
+       "$ref": "#/components/schemas/WorkerResponse"
+      }
+     },
+     "required": [
+      "worker",
+      "token"
+     ],
+     "title": "WorkerTokenResponse",
+     "type": "object"
+    }
+   }
+  },
+  "paths": {
+   "/api/v1/audit": {
+    "get": {
+     "description": "List what was changed through the API, and with which key, newest first.",
+     "operationId": "list_audit_api_v1_audit_get",
+     "parameters": [
+      {
+       "description": "The name of a key.",
+       "in": "query",
+       "name": "actor",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The name of a key.",
+        "title": "Actor"
+       }
+      },
+      {
+       "in": "query",
+       "name": "action",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Action"
+       }
+      },
+      {
+       "in": "query",
+       "name": "target",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Target"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/AuditResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Audit",
+     "tags": [
+      "access"
+     ]
+    }
+   },
+   "/api/v1/estimates/memory": {
+    "get": {
+     "description": "Estimate what a job needs from the measured use of completed jobs with the same name.\n\nBoth the name and the group must match. `vram_gb` is null until enough runs were measured.",
+     "operationId": "estimate_memory_api_v1_estimates_memory_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "maxLength": 200,
+        "minLength": 1,
+        "title": "Name",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "group",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maxLength": 64,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Group"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/MemoryEstimateResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Estimate Memory",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/gpus": {
+    "get": {
+     "description": "List every GPU ever detected, including those that are no longer present.",
+     "operationId": "list_gpus_api_v1_gpus_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/GPUListResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Gpus",
+     "tags": [
+      "gpus"
+     ]
+    }
+   },
+   "/api/v1/gpus/history": {
+    "get": {
+     "description": "Return recent telemetry of every GPU. At most an hour is kept, and none after a restart.",
+     "operationId": "get_gpu_history_api_v1_gpus_history_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "minutes",
+       "required": false,
+       "schema": {
+        "default": 60,
+        "maximum": 60,
+        "minimum": 1,
+        "title": "Minutes",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/GPUHistoryResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Gpu History",
+     "tags": [
+      "gpus"
+     ]
+    }
+   },
+   "/api/v1/gpus/{gpu_uuid}": {
+    "get": {
+     "operationId": "get_gpu_api_v1_gpus__gpu_uuid__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "gpu_uuid",
+       "required": true,
+       "schema": {
+        "title": "Gpu Uuid",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/GPUResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Gpu",
+     "tags": [
+      "gpus"
+     ]
+    }
+   },
+   "/api/v1/gpus/{gpu_uuid}/disable": {
+    "post": {
+     "description": "Stop assigning jobs to this GPU. Jobs already assigned to it continue.\n\nThe choice survives restarts. Repeating the request is harmless.",
+     "operationId": "disable_gpu_api_v1_gpus__gpu_uuid__disable_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "gpu_uuid",
+       "required": true,
+       "schema": {
+        "title": "Gpu Uuid",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/GPUResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Disable Gpu",
+     "tags": [
+      "gpus"
+     ]
+    }
+   },
+   "/api/v1/gpus/{gpu_uuid}/enable": {
+    "post": {
+     "description": "Let the scheduler assign jobs to this GPU. Repeating the request is harmless.",
+     "operationId": "enable_gpu_api_v1_gpus__gpu_uuid__enable_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "gpu_uuid",
+       "required": true,
+       "schema": {
+        "title": "Gpu Uuid",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/GPUResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Enable Gpu",
+     "tags": [
+      "gpus"
+     ]
+    }
+   },
+   "/api/v1/health": {
+    "get": {
+     "description": "Report whether the daemon can do its work.\n\nA problem with the GPU backend is reported, but does not change the overall status.",
+     "operationId": "health_api_v1_health_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HealthResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      },
+      "503": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HealthResponse"
+         }
+        }
+       },
+       "description": "Service Unavailable"
+      }
+     },
+     "summary": "Health",
+     "tags": [
+      "system"
+     ]
+    }
+   },
+   "/api/v1/identity": {
+    "get": {
+     "description": "Say which key this is and what it allows.",
+     "operationId": "get_identity_api_v1_identity_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/IdentityResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Unauthorized"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Identity",
+     "tags": [
+      "access"
+     ]
+    }
+   },
+   "/api/v1/jobs": {
+    "get": {
+     "description": "List jobs, newest first.",
+     "operationId": "list_jobs_api_v1_jobs_get",
+     "parameters": [
+      {
+       "description": "Repeat to match any of several states.",
+       "in": "query",
+       "name": "status",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "items": {
+           "$ref": "#/components/schemas/JobStatus"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Repeat to match any of several states.",
+        "title": "Status"
+       }
+      },
+      {
+       "in": "query",
+       "name": "priority",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "enum": [
+           "low",
+           "normal",
+           "high",
+           "critical"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Priority"
+       }
+      },
+      {
+       "in": "query",
+       "name": "group",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Group"
+       }
+      },
+      {
+       "in": "query",
+       "name": "created_after",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Created After"
+       }
+      },
+      {
+       "in": "query",
+       "name": "created_before",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "format": "date-time",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Created Before"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobListResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Jobs",
+     "tags": [
+      "jobs"
+     ]
+    },
+    "post": {
+     "description": "Queue a job.\n\nDeclared resources guide scheduling; they are not enforced on the process, and VRAM admission\nis best-effort.\n\nIf a request with an `Idempotency-Key` is repeated, no second job is created; the first one is\nreturned in its current state.",
+     "operationId": "submit_job_api_v1_jobs_post",
+     "parameters": [
+      {
+       "description": "A unique value of your choice that makes this request safe to repeat.",
+       "in": "header",
+       "name": "idempotency-key",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maxLength": 255,
+          "minLength": 1,
+          "pattern": "^[\\x21-\\x7e]+$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "A unique value of your choice that makes this request safe to repeat.",
+        "title": "Idempotency-Key"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobSpec"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobStatusResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "400": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Bad Request"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Submit Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}": {
+    "get": {
+     "description": "Return a job and its latest attempt.",
+     "operationId": "get_job_api_v1_jobs__job_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/cancel": {
+    "post": {
+     "description": "Request cancellation.\n\nAsynchronous: `CANCELLING` means the process may still be running. Poll the job until it is\n`CANCELLED`. A job that was never scheduled is `CANCELLED` immediately.",
+     "operationId": "cancel_job_api_v1_jobs__job_id__cancel_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobStatusResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Cancel Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/events": {
+    "get": {
+     "description": "List what has happened to a job, oldest first, including why it is waiting.\n\nTo follow a job, pass the number of events received so far as `offset`.",
+     "operationId": "list_job_events_api_v1_jobs__job_id__events_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/EventListResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Job Events",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/logs": {
+    "get": {
+     "description": "Read captured output, including that of a running job.\n\nTo follow a job, keep passing `next_offset` back as `offset`.",
+     "operationId": "get_job_logs_api_v1_jobs__job_id__logs_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "stream",
+       "required": false,
+       "schema": {
+        "$ref": "#/components/schemas/LogStream",
+        "default": "stdout"
+       }
+      },
+      {
+       "description": "Defaults to the latest.",
+       "in": "query",
+       "name": "attempt",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "minimum": 1,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Defaults to the latest.",
+        "title": "Attempt"
+       }
+      },
+      {
+       "description": "Return the last lines; ignores `offset`.",
+       "in": "query",
+       "name": "tail",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Return the last lines; ignores `offset`.",
+        "title": "Tail"
+       }
+      },
+      {
+       "description": "Byte offset to read from.",
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "description": "Byte offset to read from.",
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      },
+      {
+       "description": "Most bytes to return.",
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 65536,
+        "description": "Most bytes to return.",
+        "maximum": 1048576,
+        "minimum": 4,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/LogResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Job Logs",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/pause": {
+    "post": {
+     "description": "Hold back a job that waits, or ask a running one to save its work and exit.\n\nA running job must have been submitted as `pausable`. It is `PAUSING` until its program exits;\nnothing forces it to. It then is `PAUSED`, holds no GPU, and starts again after `resume`.",
+     "operationId": "pause_job_api_v1_jobs__job_id__pause_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobStatusResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Pause Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/progress": {
+    "get": {
+     "description": "Ask, from inside a running job, whether it should pause.\n\nIf so, save your work and exit with code 75. Uses the same URL and token as reporting progress.",
+     "operationId": "get_requests_api_v1_jobs__job_id__progress_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/AttemptRequestsResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Unauthorized"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "ProgressToken": []
+      }
+     ],
+     "summary": "Get Requests",
+     "tags": [
+      "jobs"
+     ]
+    },
+    "post": {
+     "description": "Report progress from inside a running job.\n\nSend the token from `GPUQUEUE_PROGRESS_TOKEN` to the URL in `GPUQUEUE_PROGRESS_URL`. The token\nonly works for this endpoint and ends with the attempt. Progress never affects scheduling.",
+     "operationId": "report_job_progress_api_v1_jobs__job_id__progress_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProgressUpdate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ProgressResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Unauthorized"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "ProgressToken": []
+      }
+     ],
+     "summary": "Report Job Progress",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/resume": {
+    "post": {
+     "description": "Queue a `PAUSED` job, or let a `PAUSING` one carry on.",
+     "operationId": "resume_job_api_v1_jobs__job_id__resume_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobStatusResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Resume Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/jobs/{job_id}/retry": {
+    "post": {
+     "description": "Queue a job that is `FAILED`, `TIMED_OUT`, or `INTERRUPTED` for another attempt.\n\nOne in `RETRY_WAIT` is queued at once instead of after its delay.\n\nThe job keeps its ID, and earlier attempts keep their logs.",
+     "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "job_id",
+       "required": true,
+       "schema": {
+        "title": "Job Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JobStatusResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Retry Job",
+     "tags": [
+      "jobs"
+     ]
+    }
+   },
+   "/api/v1/keys": {
+    "get": {
+     "description": "List the named keys. The daemon's main key, which is in a file, is not among them.",
+     "operationId": "list_keys_api_v1_keys_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/KeyListResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Keys",
+     "tags": [
+      "access"
+     ]
+    },
+    "post": {
+     "description": "Create a key. It is not stored here, so it cannot be shown again.",
+     "operationId": "add_key_api_v1_keys_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeyCreate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/KeySecretResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "400": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Bad Request"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Add Key",
+     "tags": [
+      "access"
+     ]
+    }
+   },
+   "/api/v1/keys/{name}": {
+    "delete": {
+     "description": "Remove a key. It stops working now. Jobs submitted with it are not affected.",
+     "operationId": "remove_key_api_v1_keys__name__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "204": {
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Remove Key",
+     "tags": [
+      "access"
+     ]
+    }
+   },
+   "/api/v1/keys/{name}/renew": {
+    "post": {
+     "description": "Replace a key, for example because it leaked. The old one stops working now.",
+     "operationId": "renew_key_api_v1_keys__name__renew_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/KeyRenewal"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Request"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/KeySecretResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Renew Key",
+     "tags": [
+      "access"
+     ]
+    }
+   },
+   "/api/v1/queue": {
+    "get": {
+     "description": "Describe which jobs hold a GPU, and which wait, in what order, and why.\n\nThe reasons are worked out for this request, with the rules the scheduler uses.",
+     "operationId": "get_queue_api_v1_queue_get",
+     "parameters": [
+      {
+       "description": "Most waiting jobs to return.",
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "description": "Most waiting jobs to return.",
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/QueueResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Queue",
+     "tags": [
+      "queue"
+     ]
+    }
+   },
+   "/api/v1/system/info": {
+    "get": {
+     "description": "Describe the daemon, its machine, and the limits it applies to jobs.",
+     "operationId": "get_system_info_api_v1_system_info_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/SystemInfoResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get System Info",
+     "tags": [
+      "system"
+     ]
+    }
+   },
+   "/api/v1/system/metrics": {
+    "get": {
+     "description": "Return current totals, and measurements since the daemon started.",
+     "operationId": "get_system_metrics_api_v1_system_metrics_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/SystemMetricsResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get System Metrics",
+     "tags": [
+      "system"
+     ]
+    }
+   },
+   "/api/v1/system/statistics": {
+    "get": {
+     "description": "Summarise past jobs, from the stored history. Unlike metrics, this survives restarts.",
+     "operationId": "get_statistics_api_v1_system_statistics_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "days",
+       "required": false,
+       "schema": {
+        "default": 7,
+        "maximum": 90,
+        "minimum": 1,
+        "title": "Days",
+        "type": "integer"
+       }
+      },
+      {
+       "description": "Decides when a day begins.",
+       "in": "query",
+       "name": "utc_offset_minutes",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "description": "Decides when a day begins.",
+        "maximum": 840,
+        "minimum": -840,
+        "title": "Utc Offset Minutes",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/StatisticsResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Statistics",
+     "tags": [
+      "system"
+     ]
+    }
+   },
+   "/api/v1/version": {
+    "get": {
+     "operationId": "get_version_api_v1_version_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/VersionResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Version",
+     "tags": [
+      "system"
+     ]
+    }
+   },
+   "/api/v1/workers": {
+    "get": {
+     "description": "List the machines that run jobs for this daemon. Its own is not among them.",
+     "operationId": "list_workers_api_v1_workers_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerListResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Workers",
+     "tags": [
+      "workers"
+     ]
+    },
+    "post": {
+     "description": "Register a worker and return its token.\n\nGive the token to `gpuqueue worker join` on the other machine. It is not stored here, so it\ncannot be shown again.",
+     "operationId": "add_worker_api_v1_workers_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkerCreate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerTokenResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "400": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Bad Request"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Add Worker",
+     "tags": [
+      "workers"
+     ]
+    }
+   },
+   "/api/v1/workers/{name}": {
+    "delete": {
+     "description": "Remove a worker. Its token stops working, and its name can be used again.",
+     "operationId": "remove_worker_api_v1_workers__name__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      },
+      {
+       "description": "Also if jobs are assigned to it. They become `INTERRUPTED`, although their processes may still run. Only use this if you know that they do not.",
+       "in": "query",
+       "name": "force",
+       "required": false,
+       "schema": {
+        "default": false,
+        "description": "Also if jobs are assigned to it. They become `INTERRUPTED`, although their processes may still run. Only use this if you know that they do not.",
+        "title": "Force",
+        "type": "boolean"
+       }
+      }
+     ],
+     "responses": {
+      "204": {
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "409": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Conflict"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Remove Worker",
+     "tags": [
+      "workers"
+     ]
+    },
+    "get": {
+     "operationId": "get_worker_api_v1_workers__name__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Worker",
+     "tags": [
+      "workers"
+     ]
+    }
+   },
+   "/api/v1/workers/{name}/disable": {
+    "post": {
+     "description": "Stop assigning jobs to this worker. Jobs already assigned to it continue.",
+     "operationId": "disable_worker_api_v1_workers__name__disable_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Disable Worker",
+     "tags": [
+      "workers"
+     ]
+    }
+   },
+   "/api/v1/workers/{name}/enable": {
+    "post": {
+     "description": "Let the scheduler assign jobs to this worker. Repeating the request is harmless.",
+     "operationId": "enable_worker_api_v1_workers__name__enable_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Enable Worker",
+     "tags": [
+      "workers"
+     ]
+    }
+   },
+   "/api/v1/workers/{name}/token": {
+    "post": {
+     "description": "Replace a worker's token, for example because it leaked. The old one stops working now.",
+     "operationId": "renew_worker_token_api_v1_workers__name__token_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/WorkerTokenResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "404": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Not Found"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Renew Worker Token",
+     "tags": [
+      "workers"
+     ]
+    }
+   },
+   "/metrics": {
+    "get": {
+     "description": "Return measurements in the text format of Prometheus. Keys of every role may read them.",
+     "operationId": "get_metrics_metrics_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/plain": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "401": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "No valid key was sent."
+      },
+      "403": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "The key's role does not allow this."
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/ErrorResponse"
+         }
+        }
+       },
+       "description": "Validation error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Metrics",
+     "tags": [
+      "system"
+     ]
+    }
+   }
+  }
+ },
+ "cli": {
+  "gpuqueue audit": {
+   "parameters": {
+    "--action": false,
+    "--actor": false,
+    "--config": false,
+    "--endpoint": false,
+    "--limit": false,
+    "--offset": false,
+    "--output": false,
+    "--target": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue comfyui": {
+   "parameters": {
+    "--comfyui": true,
+    "--output-dir": false,
+    "--python": false,
+    "--ready-timeout": false,
+    "--set": false,
+    "workflows": true
+   },
+   "positional": [
+    "workflows"
+   ]
+  },
+  "gpuqueue config show": {
+   "parameters": {
+    "--config": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue gpu disable": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "gpu_uuid": true
+   },
+   "positional": [
+    "gpu_uuid"
+   ]
+  },
+  "gpuqueue gpu enable": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "gpu_uuid": true
+   },
+   "positional": [
+    "gpu_uuid"
+   ]
+  },
+  "gpuqueue gpu inspect": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "gpu_uuid": true
+   },
+   "positional": [
+    "gpu_uuid"
+   ]
+  },
+  "gpuqueue gpu list": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue jobs cancel": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs events": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--limit": false,
+    "--offset": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs get": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs list": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--group": false,
+    "--limit": false,
+    "--offset": false,
+    "--output": false,
+    "--priority": false,
+    "--status": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue jobs logs": {
+   "parameters": {
+    "--attempt": false,
+    "--config": false,
+    "--endpoint": false,
+    "--follow": false,
+    "--stream": false,
+    "--tail": false,
+    "-f": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs pause": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs resume": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs retry": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue jobs wait": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "--poll-interval": false,
+    "--timeout": false,
+    "-o": false,
+    "job_id": true
+   },
+   "positional": [
+    "job_id"
+   ]
+  },
+  "gpuqueue key add": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--expires-in-days": false,
+    "--output": false,
+    "--role": true,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue key list": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue key remove": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue key renew": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--expires-in-days": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue key whoami": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue mcp": {
+   "parameters": {
+    "--allow-changes": false,
+    "--config": false,
+    "--endpoint": false
+   },
+   "positional": []
+  },
+  "gpuqueue plugin list": {
+   "parameters": {
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue plugin test-gpu": {
+   "parameters": {
+    "--config": false
+   },
+   "positional": []
+  },
+  "gpuqueue plugin test-notifier": {
+   "parameters": {
+    "--config": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue serve": {
+   "parameters": {
+    "--config": false,
+    "--host": false,
+    "--port": false
+   },
+   "positional": []
+  },
+  "gpuqueue status": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue submit": {
+   "parameters": {
+    "--config": false,
+    "--cpu-cores": false,
+    "--endpoint": false,
+    "--env": false,
+    "--exclusive": false,
+    "--gpu": false,
+    "--gpus": false,
+    "--grace": false,
+    "--group": false,
+    "--idempotency-key": false,
+    "--name": false,
+    "--not-pausable": false,
+    "--output": false,
+    "--pausable": false,
+    "--placement": false,
+    "--priority": false,
+    "--ram": false,
+    "--retries": false,
+    "--shared": false,
+    "--timeout": false,
+    "--vram": false,
+    "--worker": false,
+    "--working-dir": false,
+    "-o": false,
+    "file": false
+   },
+   "positional": [
+    "file"
+   ]
+  },
+  "gpuqueue version": {
+   "parameters": {
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue with-server": {
+   "parameters": {
+    "--ready": false,
+    "--ready-timeout": false
+   },
+   "positional": []
+  },
+  "gpuqueue worker add": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker disable": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker enable": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker inspect": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker join": {
+   "parameters": {
+    "--config": false,
+    "address": true
+   },
+   "positional": [
+    "address"
+   ]
+  },
+  "gpuqueue worker list": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false
+   },
+   "positional": []
+  },
+  "gpuqueue worker remove": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--force": false,
+    "--no-force": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker renew-token": {
+   "parameters": {
+    "--config": false,
+    "--endpoint": false,
+    "--output": false,
+    "-o": false,
+    "name": true
+   },
+   "positional": [
+    "name"
+   ]
+  },
+  "gpuqueue worker run": {
+   "parameters": {
+    "--config": false
+   },
+   "positional": []
+  }
+ },
+ "configuration": {
+  "$defs": {
+   "DatabaseConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "busy_timeout_ms": {
+      "default": 5000,
+      "minimum": 0,
+      "title": "Busy Timeout Ms",
+      "type": "integer"
+     },
+     "url": {
+      "default": "sqlite:///~/.local/share/gpuqueue/gpuqueue.db",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "title": "DatabaseConfig",
+    "type": "object"
+   },
+   "EventType": {
+    "enum": [
+     "job.submitted",
+     "job.queued",
+     "job.waiting",
+     "job.scheduled",
+     "job.starting",
+     "job.started",
+     "job.progress_updated",
+     "job.pause_requested",
+     "job.pause_withdrawn",
+     "job.paused",
+     "job.cancellation_requested",
+     "job.cancelled",
+     "job.completed",
+     "job.failed",
+     "job.timed_out",
+     "job.interrupted",
+     "job.retry_scheduled",
+     "resource.reserved",
+     "resource.released",
+     "scheduler.no_eligible_gpu",
+     "scheduler.job_bypassed",
+     "scheduler.gpus_kept_free"
+    ],
+    "title": "EventType",
+    "type": "string"
+   },
+   "ExecutionConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "default_timeout_seconds": {
+      "default": 3600,
+      "exclusiveMinimum": 0,
+      "title": "Default Timeout Seconds",
+      "type": "integer"
+     },
+     "inherited_environment": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Inherited Environment",
+      "type": "array"
+     },
+     "log_directory": {
+      "default": "~/.local/share/gpuqueue/logs",
+      "format": "path",
+      "title": "Log Directory",
+      "type": "string"
+     },
+     "log_retention_days": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "maximum": 36500,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Log Retention Days"
+     },
+     "max_log_size_mb": {
+      "default": 100,
+      "exclusiveMinimum": 0,
+      "title": "Max Log Size Mb",
+      "type": "integer"
+     },
+     "max_retries": {
+      "default": 3,
+      "minimum": 0,
+      "title": "Max Retries",
+      "type": "integer"
+     },
+     "retry_backoff_max_seconds": {
+      "default": 600,
+      "minimum": 0,
+      "title": "Retry Backoff Max Seconds",
+      "type": "number"
+     },
+     "retry_backoff_seconds": {
+      "default": 10,
+      "minimum": 0,
+      "title": "Retry Backoff Seconds",
+      "type": "number"
+     },
+     "retry_interrupted": {
+      "default": false,
+      "title": "Retry Interrupted",
+      "type": "boolean"
+     },
+     "termination_grace_seconds": {
+      "default": 10,
+      "minimum": 0,
+      "title": "Termination Grace Seconds",
+      "type": "number"
+     }
+    },
+    "title": "ExecutionConfig",
+    "type": "object"
+   },
+   "GPUConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_unbounded_jobs": {
+      "default": false,
+      "title": "Allow Unbounded Jobs",
+      "type": "boolean"
+     },
+     "backend": {
+      "default": "nvidia",
+      "minLength": 1,
+      "title": "Backend",
+      "type": "string"
+     },
+     "options": {
+      "additionalProperties": true,
+      "title": "Options",
+      "type": "object"
+     },
+     "safety_margin_gb": {
+      "default": 1.5,
+      "minimum": 0,
+      "title": "Safety Margin Gb",
+      "type": "number"
+     },
+     "stale_telemetry_seconds": {
+      "default": 5,
+      "exclusiveMinimum": 0,
+      "title": "Stale Telemetry Seconds",
+      "type": "number"
+     },
+     "telemetry_interval_seconds": {
+      "default": 2,
+      "exclusiveMinimum": 0,
+      "title": "Telemetry Interval Seconds",
+      "type": "number"
+     },
+     "unbounded_min_free_gb": {
+      "default": 8,
+      "exclusiveMinimum": 0,
+      "title": "Unbounded Min Free Gb",
+      "type": "number"
+     }
+    },
+    "title": "GPUConfig",
+    "type": "object"
+   },
+   "LoggingConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "default": "json",
+      "enum": [
+       "json",
+       "console"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "level": {
+      "default": "INFO",
+      "enum": [
+       "DEBUG",
+       "INFO",
+       "WARNING",
+       "ERROR",
+       "CRITICAL"
+      ],
+      "title": "Level",
+      "type": "string"
+     }
+    },
+    "title": "LoggingConfig",
+    "type": "object"
+   },
+   "NotifierConfig": {
+    "additionalProperties": false,
+    "description": "Something to be told about events of jobs.",
+    "properties": {
+     "events": {
+      "default": [
+       "job.completed",
+       "job.failed",
+       "job.timed_out",
+       "job.interrupted",
+       "job.cancelled"
+      ],
+      "items": {
+       "$ref": "#/$defs/EventType"
+      },
+      "minItems": 1,
+      "title": "Events",
+      "type": "array"
+     },
+     "max_age_hours": {
+      "default": 24,
+      "exclusiveMinimum": 0,
+      "title": "Max Age Hours",
+      "type": "number"
+     },
+     "options": {
+      "additionalProperties": true,
+      "title": "Options",
+      "type": "object"
+     },
+     "type": {
+      "minLength": 1,
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "title": "NotifierConfig",
+    "type": "object"
+   },
+   "QuotaConfig": {
+    "additionalProperties": false,
+    "description": "What the jobs of one group may hold at the same time.",
+    "properties": {
+     "max_gpus": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Max Gpus"
+     },
+     "max_jobs": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Max Jobs"
+     },
+     "max_vram_gb": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Max Vram Gb"
+     }
+    },
+    "title": "QuotaConfig",
+    "type": "object"
+   },
+   "SchedulerConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "aging_enabled": {
+      "default": true,
+      "title": "Aging Enabled",
+      "type": "boolean"
+     },
+     "aging_interval_seconds": {
+      "default": 300,
+      "exclusiveMinimum": 0,
+      "title": "Aging Interval Seconds",
+      "type": "number"
+     },
+     "default_worker": {
+      "anyOf": [
+       {
+        "enum": [
+         "local",
+         "any"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Default Worker"
+     },
+     "interval_ms": {
+      "default": 500,
+      "exclusiveMinimum": 0,
+      "title": "Interval Ms",
+      "type": "integer"
+     },
+     "max_aging_bonus": {
+      "default": 3,
+      "minimum": 0,
+      "title": "Max Aging Bonus",
+      "type": "number"
+     },
+     "policy": {
+      "default": "backfill",
+      "enum": [
+       "backfill",
+       "reserve",
+       "strict"
+      ],
+      "title": "Policy",
+      "type": "string"
+     },
+     "quotas": {
+      "additionalProperties": {
+       "$ref": "#/$defs/QuotaConfig"
+      },
+      "title": "Quotas",
+      "type": "object"
+     },
+     "reserve_after_seconds": {
+      "default": 600,
+      "minimum": 0,
+      "title": "Reserve After Seconds",
+      "type": "number"
+     },
+     "worker_timeout_seconds": {
+      "default": 15,
+      "exclusiveMinimum": 0,
+      "title": "Worker Timeout Seconds",
+      "type": "number"
+     }
+    },
+    "title": "SchedulerConfig",
+    "type": "object"
+   },
+   "SecurityConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_remote_access": {
+      "default": false,
+      "title": "Allow Remote Access",
+      "type": "boolean"
+     },
+     "allowed_working_dirs": {
+      "default": [],
+      "items": {
+       "format": "path",
+       "type": "string"
+      },
+      "title": "Allowed Working Dirs",
+      "type": "array"
+     },
+     "api_key_file": {
+      "default": "~/.local/share/gpuqueue/api_key",
+      "format": "path",
+      "title": "Api Key File",
+      "type": "string"
+     },
+     "authentication_enabled": {
+      "default": true,
+      "title": "Authentication Enabled",
+      "type": "boolean"
+     }
+    },
+    "title": "SecurityConfig",
+    "type": "object"
+   },
+   "ServerConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "dashboard_enabled": {
+      "default": true,
+      "title": "Dashboard Enabled",
+      "type": "boolean"
+     },
+     "host": {
+      "default": "127.0.0.1",
+      "minLength": 1,
+      "title": "Host",
+      "type": "string"
+     },
+     "port": {
+      "default": 8765,
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+     }
+    },
+    "title": "ServerConfig",
+    "type": "object"
+   },
+   "WorkerConfig": {
+    "additionalProperties": false,
+    "description": "For ``gpuqueue worker run``. A daemon ignores it.",
+    "properties": {
+     "allow_plain_http": {
+      "default": false,
+      "title": "Allow Plain Http",
+      "type": "boolean"
+     },
+     "ca_file": {
+      "anyOf": [
+       {
+        "format": "path",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Ca File"
+     },
+     "credentials_file": {
+      "default": "~/.config/gpuqueue/worker.json",
+      "format": "path",
+      "title": "Credentials File",
+      "type": "string"
+     },
+     "state_directory": {
+      "default": "~/.local/share/gpuqueue/worker",
+      "format": "path",
+      "title": "State Directory",
+      "type": "string"
+     }
+    },
+    "title": "WorkerConfig",
+    "type": "object"
+   }
+  },
+  "additionalProperties": false,
+  "description": "Complete, validated GPUQueue configuration.",
+  "properties": {
+   "database": {
+    "$ref": "#/$defs/DatabaseConfig"
+   },
+   "execution": {
+    "$ref": "#/$defs/ExecutionConfig"
+   },
+   "gpu": {
+    "$ref": "#/$defs/GPUConfig"
+   },
+   "logging": {
+    "$ref": "#/$defs/LoggingConfig"
+   },
+   "notifications": {
+    "patternProperties": {
+     "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$": {
+      "$ref": "#/$defs/NotifierConfig"
+     }
+    },
+    "title": "Notifications",
+    "type": "object"
+   },
+   "scheduler": {
+    "$ref": "#/$defs/SchedulerConfig"
+   },
+   "security": {
+    "$ref": "#/$defs/SecurityConfig"
+   },
+   "server": {
+    "$ref": "#/$defs/ServerConfig"
+   },
+   "worker": {
+    "$ref": "#/$defs/WorkerConfig"
+   }
+  },
+  "title": "Settings",
+  "type": "object"
+ },
+ "error_codes": [
+  "CONFLICT",
+  "DAEMON_ALREADY_RUNNING",
+  "DATABASE_ERROR",
+  "DATABASE_INTEGRITY_ERROR",
+  "DISPATCH_FAILED",
+  "DOMAIN_ERROR",
+  "FORBIDDEN",
+  "GPU_BACKEND_UNAVAILABLE",
+  "HARDWARE_ERROR",
+  "IDEMPOTENCY_KEY_REUSED",
+  "INTERNAL_ERROR",
+  "INVALID_CONFIGURATION",
+  "INVALID_JOB",
+  "INVALID_KEY",
+  "INVALID_STATE_TRANSITION",
+  "INVALID_WORKER",
+  "MIGRATION_ERROR",
+  "NOT_FOUND",
+  "RESERVATION_CONFLICT",
+  "STALE_STATE",
+  "UNAUTHORIZED",
+  "WORKER_ELSEWHERE",
+  "WORKER_INCOMPATIBLE",
+  "WORKER_REPLACED"
+ ],
+ "exit_codes": {
+  "CONFIGURATION": 3,
+  "CONFLICT": 6,
+  "ERROR": 1,
+  "JOB_UNSUCCESSFUL": 7,
+  "NOT_FOUND": 5,
+  "UNAVAILABLE": 4,
+  "USAGE": 2,
+  "WAIT_TIMEOUT": 8
+ },
+ "plugins": {
+  "DiscoveredGPU": {
+   "bases": [],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "index": true,
+      "name": true,
+      "total_memory_mb": true,
+      "uuid": true
+     },
+     "positional": [
+      "uuid",
+      "index",
+      "name",
+      "total_memory_mb"
+     ]
+    },
+    "index": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "total_memory_mb": {
+     "field": true
+    },
+    "uuid": {
+     "field": true
+    }
+   }
+  },
+  "DiscoveryResult": {
+   "bases": [],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "devices": true,
+      "driver_version": false,
+      "problems": false
+     },
+     "positional": [
+      "devices",
+      "driver_version",
+      "problems"
+     ]
+    },
+    "devices": {
+     "field": true
+    },
+    "driver_version": {
+     "field": true
+    },
+    "problems": {
+     "field": true
+    }
+   }
+  },
+  "GPUMetrics": {
+   "bases": [],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "free_memory_mb": false,
+      "gpu_utilization_percent": false,
+      "memory_utilization_percent": false,
+      "power_watts": false,
+      "process_memory_mb": false,
+      "temperature_celsius": false,
+      "used_memory_mb": false
+     },
+     "positional": [
+      "used_memory_mb",
+      "free_memory_mb",
+      "gpu_utilization_percent",
+      "memory_utilization_percent",
+      "temperature_celsius",
+      "power_watts",
+      "process_memory_mb"
+     ]
+    },
+    "free_memory_mb": {
+     "field": true
+    },
+    "gpu_utilization_percent": {
+     "field": true
+    },
+    "memory_utilization_percent": {
+     "field": true
+    },
+    "power_watts": {
+     "field": true
+    },
+    "process_memory_mb": {
+     "field": true
+    },
+    "temperature_celsius": {
+     "field": true
+    },
+    "used_memory_mb": {
+     "field": true
+    }
+   }
+  },
+  "HardwareError": {
+   "bases": [
+    "GPUQueueError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "details": false,
+      "message": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "HardwareProvider": {
+   "bases": [],
+   "members": {
+    "close": {
+     "parameters": {},
+     "positional": []
+    },
+    "discover": {
+     "parameters": {},
+     "positional": []
+    },
+    "get_metrics": {
+     "parameters": {
+      "device_uuid": true
+     },
+     "positional": [
+      "device_uuid"
+     ]
+    },
+    "job_environment": {
+     "parameters": {
+      "gpu_uuids": true
+     },
+     "positional": [
+      "gpu_uuids"
+     ]
+    }
+   }
+  },
+  "HardwareUnavailableError": {
+   "bases": [
+    "HardwareError",
+    "GPUQueueError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "details": false,
+      "message": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "Notification": {
+   "bases": [],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "attempt_number": true,
+      "created_at": true,
+      "details": true,
+      "error_message": true,
+      "event": true,
+      "group": true,
+      "id": true,
+      "job_id": true,
+      "job_name": true,
+      "job_status": true,
+      "submitted_by": true
+     },
+     "positional": [
+      "id",
+      "event",
+      "created_at",
+      "job_id",
+      "job_name",
+      "job_status",
+      "group",
+      "submitted_by",
+      "attempt_number",
+      "error_message",
+      "details"
+     ]
+    },
+    "attempt_number": {
+     "field": true
+    },
+    "created_at": {
+     "field": true
+    },
+    "details": {
+     "field": true
+    },
+    "error_message": {
+     "field": true
+    },
+    "event": {
+     "field": true
+    },
+    "group": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "job_id": {
+     "field": true
+    },
+    "job_name": {
+     "field": true
+    },
+    "job_status": {
+     "field": true
+    },
+    "submitted_by": {
+     "field": true
+    },
+    "summary": {
+     "field": true
+    }
+   }
+  },
+  "Notifier": {
+   "bases": [],
+   "members": {
+    "close": {
+     "parameters": {},
+     "positional": []
+    },
+    "notify": {
+     "parameters": {
+      "notification": true
+     },
+     "positional": [
+      "notification"
+     ]
+    }
+   }
+  },
+  "UndeliverableError": {
+   "bases": [],
+   "members": {}
+  }
+ },
+ "sdk": {
+  "APIConnectionError": {
+   "bases": [
+    "GPUQueueClientError"
+   ],
+   "members": {}
+  },
+  "APIError": {
+   "bases": [
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "APITimeoutError": {
+   "bases": [
+    "APIConnectionError",
+    "GPUQueueClientError"
+   ],
+   "members": {}
+  },
+  "AssignedJob": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "exclusive": {
+     "field": true
+    },
+    "gpu_uuid": {
+     "field": true
+    },
+    "job": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "reserved_memory_mb": {
+     "field": true
+    }
+   }
+  },
+  "Attempt": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "attempt_number": {
+     "field": true
+    },
+    "error_message": {
+     "field": true
+    },
+    "exit_code": {
+     "field": true
+    },
+    "finished_at": {
+     "field": true
+    },
+    "gpu_uuid": {
+     "field": true
+    },
+    "gpu_uuids": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "pid": {
+     "field": true
+    },
+    "started_at": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    },
+    "termination_reason": {
+     "field": true
+    },
+    "worker": {
+     "field": true
+    }
+   }
+  },
+  "AuditPage": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "items": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "pagination": {
+     "field": true
+    }
+   }
+  },
+  "AuditRecord": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "action": {
+     "field": true
+    },
+    "actor": {
+     "field": true
+    },
+    "at": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "request_id": {
+     "field": true
+    },
+    "role": {
+     "field": true
+    },
+    "target": {
+     "field": true
+    }
+   }
+  },
+  "AuthenticationError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "ComponentHealth": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "detail": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    }
+   }
+  },
+  "ConflictError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "Durations": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "count": {
+     "field": true
+    },
+    "last_seconds": {
+     "field": true
+    },
+    "max_seconds": {
+     "field": true
+    },
+    "mean_seconds": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "EventPage": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "items": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "pagination": {
+     "field": true
+    }
+   }
+  },
+  "Execution": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "pausable": {
+     "field": true
+    },
+    "retries": {
+     "field": true
+    },
+    "termination_grace_seconds": {
+     "field": true
+    },
+    "timeout_seconds": {
+     "field": true
+    }
+   }
+  },
+  "ExecutionMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "durations": {
+     "field": true
+    },
+    "finished_attempts": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "GPU": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "enabled": {
+     "field": true
+    },
+    "index": {
+     "field": true
+    },
+    "last_seen_at": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "reservations": {
+     "field": true
+    },
+    "telemetry": {
+     "field": true
+    },
+    "total_memory_mb": {
+     "field": true
+    },
+    "uuid": {
+     "field": true
+    },
+    "worker": {
+     "field": true
+    }
+   }
+  },
+  "GPUMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "free_memory_mb": {
+     "field": true
+    },
+    "gpu_utilization_percent": {
+     "field": true
+    },
+    "memory_utilization_percent": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "power_watts": {
+     "field": true
+    },
+    "temperature_celsius": {
+     "field": true
+    },
+    "used_memory_mb": {
+     "field": true
+    }
+   }
+  },
+  "GPUQueue": {
+   "bases": [],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "api_key": false,
+      "connect_timeout": false,
+      "endpoint": false,
+      "read_retries": false,
+      "read_timeout": false,
+      "transport": false
+     },
+     "positional": [
+      "endpoint",
+      "api_key"
+     ]
+    },
+    "add_key": {
+     "parameters": {
+      "expires_in_days": false,
+      "name": true,
+      "role": true
+     },
+     "positional": [
+      "name",
+      "role"
+     ]
+    },
+    "add_worker": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "audit": {
+     "parameters": {
+      "action": false,
+      "actor": false,
+      "limit": false,
+      "offset": false,
+      "target": false
+     },
+     "positional": []
+    },
+    "cancel": {
+     "parameters": {
+      "job_id": true
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "close": {
+     "parameters": {},
+     "positional": []
+    },
+    "disable_gpu": {
+     "parameters": {
+      "gpu_uuid": true
+     },
+     "positional": [
+      "gpu_uuid"
+     ]
+    },
+    "disable_worker": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "enable_gpu": {
+     "parameters": {
+      "gpu_uuid": true
+     },
+     "positional": [
+      "gpu_uuid"
+     ]
+    },
+    "enable_worker": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "estimate_memory": {
+     "parameters": {
+      "group": false,
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "get_events": {
+     "parameters": {
+      "job_id": true,
+      "limit": false,
+      "offset": false
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "get_gpu": {
+     "parameters": {
+      "gpu_uuid": true
+     },
+     "positional": [
+      "gpu_uuid"
+     ]
+    },
+    "get_job": {
+     "parameters": {
+      "job_id": true
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "get_logs": {
+     "parameters": {
+      "attempt": false,
+      "job_id": true,
+      "limit": false,
+      "offset": false,
+      "stream": false,
+      "tail": false
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "get_worker": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "health": {
+     "parameters": {},
+     "positional": []
+    },
+    "identity": {
+     "parameters": {},
+     "positional": []
+    },
+    "list_gpus": {
+     "parameters": {},
+     "positional": []
+    },
+    "list_jobs": {
+     "parameters": {
+      "created_after": false,
+      "created_before": false,
+      "group": false,
+      "limit": false,
+      "offset": false,
+      "priority": false,
+      "status": false
+     },
+     "positional": []
+    },
+    "list_keys": {
+     "parameters": {},
+     "positional": []
+    },
+    "list_workers": {
+     "parameters": {},
+     "positional": []
+    },
+    "pause": {
+     "parameters": {
+      "job_id": true
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "queue": {
+     "parameters": {
+      "limit": false
+     },
+     "positional": []
+    },
+    "remove_key": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "remove_worker": {
+     "parameters": {
+      "force": false,
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "renew_key": {
+     "parameters": {
+      "expires_in_days": false,
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "renew_worker_token": {
+     "parameters": {
+      "name": true
+     },
+     "positional": [
+      "name"
+     ]
+    },
+    "resume": {
+     "parameters": {
+      "job_id": true
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "retry": {
+     "parameters": {
+      "job_id": true
+     },
+     "positional": [
+      "job_id"
+     ]
+    },
+    "submit": {
+     "parameters": {
+      "command": true,
+      "cpu_cores": false,
+      "environment": false,
+      "exclusive": false,
+      "gpu": false,
+      "gpu_count": false,
+      "group": false,
+      "idempotency_key": false,
+      "metadata": false,
+      "name": false,
+      "pausable": false,
+      "placement": false,
+      "priority": false,
+      "retries": false,
+      "system_ram_gb": false,
+      "termination_grace_seconds": false,
+      "timeout_seconds": false,
+      "vram_gb": false,
+      "worker": false,
+      "working_dir": false
+     },
+     "positional": [
+      "command"
+     ]
+    },
+    "system_info": {
+     "parameters": {},
+     "positional": []
+    },
+    "system_metrics": {
+     "parameters": {},
+     "positional": []
+    },
+    "version": {
+     "parameters": {},
+     "positional": []
+    },
+    "wait": {
+     "parameters": {
+      "job_id": true,
+      "poll_interval": false,
+      "timeout": false
+     },
+     "positional": [
+      "job_id"
+     ]
+    }
+   }
+  },
+  "GPUQueueClientError": {
+   "bases": [],
+   "members": {}
+  },
+  "GPUReservations": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "count": {
+     "field": true
+    },
+    "declared_memory_mb": {
+     "field": true
+    },
+    "exclusive": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "GPUTelemetry": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "detail": {
+     "field": true
+    },
+    "metrics": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "sampled_at": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    }
+   }
+  },
+  "Health": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "components": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    },
+    "version": {
+     "field": true
+    }
+   }
+  },
+  "HealthComponents": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "database": {
+     "field": true
+    },
+    "gpu_backend": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "scheduler": {
+     "field": true
+    }
+   }
+  },
+  "Hold": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "gpu_uuids": {
+     "field": true
+    },
+    "job_id": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "Identity": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "role": {
+     "field": true
+    }
+   }
+  },
+  "InvalidRequestError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "InvalidResponseError": {
+   "bases": [
+    "GPUQueueClientError"
+   ],
+   "members": {}
+  },
+  "Job": {
+   "bases": [
+    "JobSummary",
+    "_Model"
+   ],
+   "members": {
+    "command": {
+     "field": true
+    },
+    "created_at": {
+     "field": true
+    },
+    "environment_variables": {
+     "field": true
+    },
+    "error_message": {
+     "field": true
+    },
+    "execution": {
+     "field": true
+    },
+    "finished_at": {
+     "field": true
+    },
+    "group": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "latest_attempt": {
+     "field": true
+    },
+    "metadata": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "peak_memory_mb": {
+     "field": true
+    },
+    "priority": {
+     "field": true
+    },
+    "progress_message": {
+     "field": true
+    },
+    "progress_percent": {
+     "field": true
+    },
+    "progress_updated_at": {
+     "field": true
+    },
+    "resources": {
+     "field": true
+    },
+    "result": {
+     "field": true
+    },
+    "retry_at": {
+     "field": true
+    },
+    "started_at": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    },
+    "submitted_by": {
+     "field": true
+    },
+    "updated_at": {
+     "field": true
+    },
+    "working_dir": {
+     "field": true
+    }
+   }
+  },
+  "JobEvent": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "attempt_id": {
+     "field": true
+    },
+    "created_at": {
+     "field": true
+    },
+    "event_type": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "payload": {
+     "field": true
+    },
+    "sequence": {
+     "field": true
+    }
+   }
+  },
+  "JobLimits": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "allow_unbounded_jobs": {
+     "field": true
+    },
+    "default_termination_grace_seconds": {
+     "field": true
+    },
+    "default_timeout_seconds": {
+     "field": true
+    },
+    "gpu_safety_margin_gb": {
+     "field": true
+    },
+    "max_log_size_mb": {
+     "field": true
+    },
+    "max_retries": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "JobPage": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "items": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "pagination": {
+     "field": true
+    }
+   }
+  },
+  "JobReceipt": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "created_at": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    }
+   }
+  },
+  "JobStatus": {
+   "bases": [],
+   "members": {
+    "CANCELLED": {
+     "value": "CANCELLED"
+    },
+    "CANCELLING": {
+     "value": "CANCELLING"
+    },
+    "COMPLETED": {
+     "value": "COMPLETED"
+    },
+    "FAILED": {
+     "value": "FAILED"
+    },
+    "INTERRUPTED": {
+     "value": "INTERRUPTED"
+    },
+    "PAUSED": {
+     "value": "PAUSED"
+    },
+    "PAUSING": {
+     "value": "PAUSING"
+    },
+    "QUEUED": {
+     "value": "QUEUED"
+    },
+    "RETRY_WAIT": {
+     "value": "RETRY_WAIT"
+    },
+    "RUNNING": {
+     "value": "RUNNING"
+    },
+    "SCHEDULED": {
+     "value": "SCHEDULED"
+    },
+    "STARTING": {
+     "value": "STARTING"
+    },
+    "TIMED_OUT": {
+     "value": "TIMED_OUT"
+    },
+    "WAITING": {
+     "value": "WAITING"
+    }
+   }
+  },
+  "JobSummary": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "created_at": {
+     "field": true
+    },
+    "error_message": {
+     "field": true
+    },
+    "finished_at": {
+     "field": true
+    },
+    "group": {
+     "field": true
+    },
+    "id": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "priority": {
+     "field": true
+    },
+    "progress_message": {
+     "field": true
+    },
+    "progress_percent": {
+     "field": true
+    },
+    "progress_updated_at": {
+     "field": true
+    },
+    "retry_at": {
+     "field": true
+    },
+    "started_at": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    },
+    "submitted_by": {
+     "field": true
+    },
+    "updated_at": {
+     "field": true
+    }
+   }
+  },
+  "Key": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "created_at": {
+     "field": true
+    },
+    "expires_at": {
+     "field": true
+    },
+    "last_used_at": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "role": {
+     "field": true
+    }
+   }
+  },
+  "KeySecret": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "key": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "secret": {
+     "field": true
+    }
+   }
+  },
+  "LogChunk": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "attempt": {
+     "field": true
+    },
+    "end_offset": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "next_offset": {
+     "field": true
+    },
+    "offset": {
+     "field": true
+    },
+    "stream": {
+     "field": true
+    },
+    "text": {
+     "field": true
+    }
+   }
+  },
+  "MemoryEstimate": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "highest_peak_mb": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "runs": {
+     "field": true
+    },
+    "vram_gb": {
+     "field": true
+    }
+   }
+  },
+  "NotFoundError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "Pagination": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "limit": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "offset": {
+     "field": true
+    },
+    "total": {
+     "field": true
+    }
+   }
+  },
+  "PermissionDeniedError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "Queue": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "assigned": {
+     "field": true
+    },
+    "hold": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "paused": {
+     "field": true
+    },
+    "retrying": {
+     "field": true
+    },
+    "waiting": {
+     "field": true
+    },
+    "waiting_total": {
+     "field": true
+    }
+   }
+  },
+  "QueuedJob": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "details": {
+     "field": true
+    },
+    "exclusive": {
+     "field": true
+    },
+    "gpu_count": {
+     "field": true
+    },
+    "gpus": {
+     "field": true
+    },
+    "job": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "priority_raised_by": {
+     "field": true
+    },
+    "reason": {
+     "field": true
+    },
+    "required_memory_mb": {
+     "field": true
+    }
+   }
+  },
+  "RecoveryMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "interrupted_attempts": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "surviving_attempts": {
+     "field": true
+    }
+   }
+  },
+  "Rejection": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "available_mb": {
+     "field": true
+    },
+    "code": {
+     "field": true
+    },
+    "gpu": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "required_mb": {
+     "field": true
+    },
+    "usable_mb": {
+     "field": true
+    }
+   }
+  },
+  "ReservationMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "count": {
+     "field": true
+    },
+    "declared_memory_mb": {
+     "field": true
+    },
+    "exclusive_count": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "Resources": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "cpu_cores": {
+     "field": true
+    },
+    "exclusive": {
+     "field": true
+    },
+    "gpu": {
+     "field": true
+    },
+    "gpu_count": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "placement": {
+     "field": true
+    },
+    "system_ram_gb": {
+     "field": true
+    },
+    "vram_gb": {
+     "field": true
+    },
+    "worker": {
+     "field": true
+    }
+   }
+  },
+  "SchedulerMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "cycles": {
+     "field": true
+    },
+    "delays": {
+     "field": true
+    },
+    "failed_cycles": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    }
+   }
+  },
+  "ServerError": {
+   "bases": [
+    "APIError",
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "code": true,
+      "details": false,
+      "message": true,
+      "status_code": true
+     },
+     "positional": [
+      "message"
+     ]
+    }
+   }
+  },
+  "SystemInfo": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "cpu_count": {
+     "field": true
+    },
+    "default_worker": {
+     "field": true
+    },
+    "gpu_driver_version": {
+     "field": true
+    },
+    "job_limits": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "platform": {
+     "field": true
+    },
+    "python_version": {
+     "field": true
+    },
+    "started_at": {
+     "field": true
+    },
+    "uptime_seconds": {
+     "field": true
+    },
+    "version": {
+     "field": true
+    }
+   }
+  },
+  "SystemMetrics": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "active_attempts": {
+     "field": true
+    },
+    "execution": {
+     "field": true
+    },
+    "gpus": {
+     "field": true
+    },
+    "jobs_by_status": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "recovery": {
+     "field": true
+    },
+    "reservations": {
+     "field": true
+    },
+    "scheduler": {
+     "field": true
+    },
+    "since": {
+     "field": true
+    }
+   }
+  },
+  "Version": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "api_version": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "version": {
+     "field": true
+    }
+   }
+  },
+  "WaitTimeoutError": {
+   "bases": [
+    "GPUQueueClientError"
+   ],
+   "members": {
+    "__init__": {
+     "parameters": {
+      "job": true,
+      "job_id": true,
+      "timeout": true
+     },
+     "positional": [
+      "job_id",
+      "timeout",
+      "job"
+     ]
+    }
+   }
+  },
+  "Worker": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "active_attempts": {
+     "field": true
+    },
+    "capabilities": {
+     "field": true
+    },
+    "created_at": {
+     "field": true
+    },
+    "detail": {
+     "field": true
+    },
+    "enabled": {
+     "field": true
+    },
+    "gpu_count": {
+     "field": true
+    },
+    "gpu_driver_version": {
+     "field": true
+    },
+    "last_seen_at": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "name": {
+     "field": true
+    },
+    "status": {
+     "field": true
+    }
+   }
+  },
+  "WorkerCapabilities": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "cpu_count": {
+     "field": true
+    },
+    "hostname": {
+     "field": true
+    },
+    "memory_mb": {
+     "field": true
+    },
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "platform": {
+     "field": true
+    },
+    "python_version": {
+     "field": true
+    },
+    "version": {
+     "field": true
+    }
+   }
+  },
+  "WorkerToken": {
+   "bases": [
+    "_Model"
+   ],
+   "members": {
+    "model_extra": {
+     "field": true
+    },
+    "model_fields_set": {
+     "field": true
+    },
+    "token": {
+     "field": true
+    },
+    "worker": {
+     "field": true
+    }
+   }
+  }
+ }
+}

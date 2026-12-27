@@ -7,6 +7,8 @@ export type JobStatus =
   | "SCHEDULED"
   | "STARTING"
   | "RUNNING"
+  | "PAUSING"
+  | "PAUSED"
   | "CANCELLING"
   | "RETRY_WAIT"
   | "COMPLETED"
@@ -26,6 +28,7 @@ export interface Pagination {
 export interface JobSummary {
   id: string;
   name: string | null;
+  group: string | null;
   status: JobStatus;
   priority: string;
   progress_percent: number | null;
@@ -35,6 +38,7 @@ export interface JobSummary {
   started_at: string | null;
   finished_at: string | null;
   retry_at: string | null;
+  submitted_by: string | null;
 }
 
 export interface JobListResponse {
@@ -50,7 +54,8 @@ export interface JobStatusResponse {
 export interface AttemptResponse {
   id: string;
   attempt_number: number;
-  gpu_uuid: string | null;
+  worker: string | null;
+  gpu_uuids: string[];
   pid: number | null;
   exit_code: number | null;
   started_at: string | null;
@@ -59,13 +64,17 @@ export interface AttemptResponse {
 
 export interface ResourceRequest {
   gpu: string | number | (string | number)[];
+  gpu_count: number;
   vram_gb: number | null;
   exclusive: boolean;
+  placement: string;
+  worker: string | null;
 }
 
 export interface ExecutionPolicy {
   timeout_seconds: number | null;
   retries: number;
+  pausable: boolean;
 }
 
 export interface JobResponse extends JobSummary {
@@ -75,6 +84,7 @@ export interface JobResponse extends JobSummary {
   execution: ExecutionPolicy;
   environment_variables: string[];
   latest_attempt: AttemptResponse | null;
+  peak_memory_mb: number | null;
 }
 
 export interface EventResponse {
@@ -119,6 +129,7 @@ export interface GPUReservationsResponse {
 
 export interface GPUResponse {
   uuid: string;
+  worker: string | null;
   index: number;
   name: string;
   total_memory_mb: number;
@@ -129,6 +140,18 @@ export interface GPUResponse {
 
 export interface GPUListResponse {
   items: GPUResponse[];
+}
+
+export interface WorkerResponse {
+  name: string;
+  status: "new" | "online" | "offline";
+  enabled: boolean;
+  detail: string | null;
+  last_seen_at: string | null;
+}
+
+export interface WorkerListResponse {
+  items: WorkerResponse[];
 }
 
 export interface GPUHistorySample {
@@ -165,10 +188,17 @@ export interface RejectionResponse {
 export interface QueuedJobResponse {
   job: JobSummary;
   required_memory_mb: number | null;
+  gpu_count: number;
   exclusive: boolean;
   priority_raised_by: number;
   reason: string | null;
+  details: Record<string, unknown>;
   gpus: RejectionResponse[];
+}
+
+export interface HoldResponse {
+  job_id: string;
+  gpu_uuids: string[];
 }
 
 export interface QueueResponse {
@@ -176,6 +206,8 @@ export interface QueueResponse {
   waiting: QueuedJobResponse[];
   waiting_total: number;
   retrying: JobSummary[];
+  paused: JobSummary[];
+  hold: HoldResponse | null;
 }
 
 export interface JobLimits {
@@ -196,6 +228,13 @@ export interface ComponentHealth {
 export interface HealthComponents {
   database: ComponentHealth;
   gpu_backend: ComponentHealth;
+}
+
+export type Role = "monitor" | "viewer" | "submitter" | "admin";
+
+export interface IdentityResponse {
+  name: string;
+  role: Role;
 }
 
 export interface HealthResponse {

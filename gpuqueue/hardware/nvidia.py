@@ -2,12 +2,13 @@
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
 import pynvml
 
 from gpuqueue.exceptions import HardwareError, HardwareUnavailableError
+from gpuqueue.hardware.base import cuda_environment
 from gpuqueue.hardware.models import DiscoveredGPU, DiscoveryResult, GPUMetrics
 
 _BYTES_PER_MB: Final = 1024 * 1024
@@ -24,6 +25,14 @@ _DEVICE_FAILURES: Final = frozenset(
         pynvml.NVML_ERROR_GPU_NOT_FOUND,
     }
 )
+
+
+def _compute_processes(nvml: Any, handle: Any) -> Any:
+    try:
+        return nvml.nvmlDeviceGetComputeRunningProcesses(handle)
+    except pynvml.NVMLLibraryMismatchError:
+        # The driver is older than the current form of this call. Not an ``NVMLError``.
+        return nvml.nvmlDeviceGetComputeRunningProcesses_v2(handle)
 
 
 class NvidiaNVMLProvider:
@@ -77,6 +86,7 @@ class NvidiaNVMLProvider:
             temperature = self._optional(
                 lambda: nvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU)
             )
+            processes = self._optional(lambda: _compute_processes(nvml, handle))
             milliwatts = self._optional(lambda: nvml.nvmlDeviceGetPowerUsage(handle))
         except pynvml.NVMLError as exc:
             self._suspect = True
@@ -89,7 +99,17 @@ class NvidiaNVMLProvider:
             memory_utilization_percent=None if utilization is None else utilization.memory,
             temperature_celsius=temperature,
             power_watts=None if milliwatts is None else milliwatts / 1000,
+            process_memory_mb=None
+            if processes is None
+            else {
+                item.pid: math.ceil(item.usedGpuMemory / _BYTES_PER_MB)
+                for item in processes
+                if item.usedGpuMemory is not None
+            },
         )
+
+    def job_environment(self, gpu_uuids: Sequence[str]) -> Mapping[str, str]:
+        return cuda_environment(gpu_uuids)
 
     def close(self) -> None:
         if self._session_started is None:

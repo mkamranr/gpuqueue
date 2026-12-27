@@ -7,6 +7,7 @@ from gpuqueue.telemetry.snapshots import (
     Freshness,
     HardwareSnapshot,
     TelemetryState,
+    WorkerTelemetry,
 )
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "TelemetryCollector",
     "TelemetryHistory",
     "TelemetryState",
+    "WorkerTelemetry",
 ]

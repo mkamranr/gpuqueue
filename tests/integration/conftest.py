@@ -15,8 +15,14 @@ from tests.integration.support import KEY
 
 
 @pytest.fixture
-def endpoint(database: Database, tmp_path: Path) -> Iterator[str]:
-    """Run a daemon with a fake GPU and return its address."""
+def gpu_uuids() -> tuple[str, ...]:
+    """The fake GPUs of ``endpoint``. A module can override this."""
+    return ("GPU-a",)
+
+
+@pytest.fixture
+def endpoint(database: Database, tmp_path: Path, gpu_uuids: tuple[str, ...]) -> Iterator[str]:
+    """Run a daemon with fake GPUs and return its address."""
     with closing(socket.create_server(("127.0.0.1", 0))) as listener:
         port = listener.getsockname()[1]
         settings = Settings.model_validate(
@@ -31,7 +37,8 @@ def endpoint(database: Database, tmp_path: Path) -> Iterator[str]:
             }
         )
         provider = FakeHardwareProvider()
-        provider.add_gpu("GPU-a")
+        for uuid in gpu_uuids:
+            provider.add_gpu(uuid)
         app = build_app(settings, database, provider=provider, api_key=KEY)
         server = uvicorn.Server(uvicorn.Config(app, log_config=None, ws="none"))
         thread = threading.Thread(target=server.run, args=([listener],))

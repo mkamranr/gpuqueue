@@ -22,7 +22,7 @@ from gpuqueue.domain import (
 
 
 class JobStatusResponse(BaseModel):
-    """Returned when a request to submit, cancel, or retry a job is accepted."""
+    """Returned when a request about a job is accepted."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -34,6 +34,7 @@ class JobStatusResponse(BaseModel):
 class JobSummary(BaseModel):
     id: str
     name: str | None
+    group: str | None
     status: JobStatus
     priority: str
     progress_percent: float | None
@@ -46,6 +47,8 @@ class JobSummary(BaseModel):
     finished_at: datetime | None
     retry_at: datetime | None
     """When a job in `RETRY_WAIT` is queued again."""
+    submitted_by: str | None
+    """The name of the API key. Null for jobs from before version 1.0."""
 
     @classmethod
     def build(cls, job: Job) -> Self:
@@ -71,12 +74,16 @@ class AttemptResponse(BaseModel):
     attempt_number: int
     status: AttemptStatus
     gpu_uuid: str | None
+    """The first of `gpu_uuids`."""
+    gpu_uuids: list[str]
     pid: int | None
     exit_code: int | None
     termination_reason: str | None
     error_message: str | None
     started_at: datetime | None
     finished_at: datetime | None
+    worker: str | None
+    """The worker that runs it, or null for the daemon's own machine."""
 
 
 class JobResponse(JobSummary):
@@ -89,6 +96,8 @@ class JobResponse(JobSummary):
     metadata: dict[str, Any]
     result: dict[str, Any] | None
     latest_attempt: AttemptResponse | None
+    peak_memory_mb: int | None
+    """The most that the latest attempt was seen using on any one GPU, if that can be measured."""
 
     @classmethod
     def build_detail(cls, detail: JobDetail) -> Self:
@@ -103,6 +112,7 @@ class JobResponse(JobSummary):
             metadata=job.spec.metadata,
             result=job.result,
             latest_attempt=AttemptResponse.model_validate(attempt) if attempt else None,
+            peak_memory_mb=detail.peak_memory_mb,
         )
 
 
@@ -152,6 +162,22 @@ class ProgressResponse(BaseModel):
     progress_updated_at: datetime
 
 
+class AttemptRequestsResponse(BaseModel):
+    """What is asked of a running job."""
+
+    pause_requested: bool
+
+
+class MemoryEstimateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    runs: int
+    """How many completed, measured runs it is based on."""
+    highest_peak_mb: int | None
+    vram_gb: float | None
+    """What to declare per GPU, with some headroom. Null if there are too few runs to say."""
+
+
 class LogResponse(BaseModel):
     attempt: int
     """The attempt number, or 0 if the job has not been scheduled yet."""
@@ -169,6 +195,7 @@ def _summary_fields(job: Job) -> dict[str, Any]:
     return {
         "id": job.id,
         "name": job.spec.name,
+        "group": job.spec.group,
         "status": job.status,
         "priority": job.spec.priority.label,
         "progress_percent": job.progress_percent,
@@ -180,4 +207,5 @@ def _summary_fields(job: Job) -> dict[str, Any]:
         "started_at": job.started_at,
         "finished_at": job.finished_at,
         "retry_at": job.retry_at,
+        "submitted_by": job.submitted_by,
     }

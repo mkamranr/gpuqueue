@@ -1,0 +1,80 @@
+# Alerts for GPUQueue. The limits are starting points; adjust them to what your machines do.
+# Tested by gpuqueue-alerts.test.yml: promtool test rules gpuqueue-alerts.test.yml
+groups:
+  - name: gpuqueue
+    rules:
+      - alert: GPUQueueDown
+        expr: up{job="gpuqueue"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The GPUQueue daemon at {{ $labels.instance }} does not answer.
+          description: No jobs start. Check the service and its log. A wrong key also causes this.
+
+      - alert: GPUQueueSchedulerStuck
+        expr: gpuqueue_scheduler_last_success_age_seconds > 60
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The scheduler of {{ $labels.instance }} has not completed a cycle for {{ $value | humanizeDuration }}.
+          description: No jobs start. The daemon's log says what fails.
+
+      - alert: GPUQueueGPUUnreadable
+        # A GPU that belongs to a worker which is not connected is covered by the next alert.
+        expr: gpuqueue_gpu_up == 0 and on (instance, gpu) gpuqueue_gpu_info{worker="local"}
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }} has no current telemetry of the GPU {{ $labels.gpu }}."
+          description: No jobs start on it. If it was removed for good, turn it off with gpuqueue gpu disable, and silence this.
+
+      - alert: GPUQueueWorkerDisconnected
+        expr: gpuqueue_worker_up == 0 and gpuqueue_worker_enabled == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The worker {{ $labels.worker }} is not connected to {{ $labels.instance }}.
+          description: Its jobs may still be running, and keep their reservations. No new ones start there.
+
+      - alert: GPUQueueJobsWaitLong
+        expr: gpuqueue_oldest_waiting_job_age_seconds > 6 * 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A job has waited for {{ $value | humanizeDuration }} at {{ $labels.instance }}.
+          description: The command gpuqueue queue shows which job, and why it waits.
+
+      - alert: GPUQueueManyFailures
+        # At least 5 failures, and more than half of what ended.
+        expr: |
+          sum by (instance) (increase(gpuqueue_finished_attempts_total{status=~"FAILED|TIMED_OUT|INTERRUPTED"}[1h])) >= 5
+          and
+          sum by (instance) (increase(gpuqueue_finished_attempts_total{status=~"FAILED|TIMED_OUT|INTERRUPTED"}[1h]))
+            > 0.5 * sum by (instance) (increase(gpuqueue_finished_attempts_total[1h]))
+        labels: {severity: warning}
+        annotations:
+          summary: More than half of the jobs that ended in the last hour at {{ $labels.instance }} failed.
+          description: Often one cause, such as a full disk, a broken driver, or a missing model.
+
+      - alert: GPUQueueNotificationsLost
+        expr: increase(gpuqueue_notifications_total{result="dropped"}[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The notifier {{ $labels.notifier }} of {{ $labels.instance }} gave up on events.
+          description: The receiver refused them, or was not reachable for too long. The daemon's log says which.
+
+      - alert: GPUQueueDiskAlmostFull
+        expr: gpuqueue_disk_free_bytes < 5e9
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Only {{ $value | humanize1024 }}B are free for the {{ $labels.used_for }} of {{ $labels.instance }}.
+          description: Without space, the daemon cannot record anything, and no jobs start.
+
+      - alert: GPUQueueServerErrors
+        expr: sum by (instance) (rate(gpuqueue_http_requests_total{status=~"5.."}[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }} answers requests with errors of its own."
+          description: The daemon's log has the errors, with the ID of each request.

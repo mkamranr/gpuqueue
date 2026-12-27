@@ -5,11 +5,11 @@ from enum import StrEnum
 import pytest
 from pydantic import BaseModel
 
-from gpuqueue.api.schemas import common, gpus, jobs, queue, system
-from gpuqueue.domain import JobStatus, ResourceRequest
+from gpuqueue.api.schemas import access, common, gpus, jobs, queue, system, workers
+from gpuqueue.domain import JobStatus, ResourceRequest, WorkerCapabilities
 from gpuqueue.domain.jobs import ExecutionPolicy
 from gpuqueue.sdk import models
-from gpuqueue.sdk.client import _GPUList
+from gpuqueue.sdk.client import _GPUList, _KeyList, _WorkerList
 
 PAIRS: list[tuple[type[BaseModel], type[BaseModel]]] = [
     (models.Pagination, common.Pagination),
@@ -32,12 +32,24 @@ PAIRS: list[tuple[type[BaseModel], type[BaseModel]]] = [
     (models.Rejection, queue.RejectionResponse),
     (models.QueuedJob, queue.QueuedJobResponse),
     (models.Queue, queue.QueueResponse),
+    (models.Hold, queue.HoldResponse),
+    (models.MemoryEstimate, jobs.MemoryEstimateResponse),
     (models.ComponentHealth, system.ComponentHealth),
     (models.HealthComponents, system.HealthComponents),
     (models.Health, system.HealthResponse),
     (models.Version, system.VersionResponse),
     (models.JobLimits, system.JobLimits),
     (models.SystemInfo, system.SystemInfoResponse),
+    (models.Identity, access.IdentityResponse),
+    (models.Key, access.KeyResponse),
+    (_KeyList, access.KeyListResponse),
+    (models.KeySecret, access.KeySecretResponse),
+    (models.AuditRecord, access.AuditRecordResponse),
+    (models.AuditPage, access.AuditResponse),
+    (_WorkerList, workers.WorkerListResponse),
+    (models.Worker, workers.WorkerResponse),
+    (models.WorkerToken, workers.WorkerTokenResponse),
+    (models.WorkerCapabilities, WorkerCapabilities),
     (models.Durations, system.DurationResponse),
     (models.SchedulerMetrics, system.SchedulerMetrics),
     (models.ExecutionMetrics, system.ExecutionMetrics),

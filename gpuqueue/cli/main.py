@@ -11,6 +11,9 @@ from gpuqueue.cli import config as config_commands
 from gpuqueue.cli import gpu as gpu_commands
 from gpuqueue.cli import integrations
 from gpuqueue.cli import jobs as job_commands
+from gpuqueue.cli import keys as key_commands
+from gpuqueue.cli import plugins as plugin_commands
+from gpuqueue.cli import workers as worker_commands
 from gpuqueue.cli.submit import SubmitCommand, submit
 from gpuqueue.cli.support import (
     ConfigOption,
@@ -34,6 +37,10 @@ app = typer.Typer(
 app.command(cls=SubmitCommand)(submit)
 app.add_typer(job_commands.app, name="jobs")
 app.add_typer(gpu_commands.app, name="gpu")
+app.add_typer(worker_commands.app, name="worker")
+app.add_typer(key_commands.app, name="key")
+app.command()(key_commands.audit)
+app.add_typer(plugin_commands.app, name="plugin")
 app.add_typer(config_commands.app, name="config")
 app.command(cls=integrations.ComfyUICommand)(integrations.comfyui)
 app.command(cls=integrations.WithServerCommand)(integrations.with_server)
@@ -100,6 +107,7 @@ def _print_status(address: str, status: _Status) -> None:
     ]
     for label, component in (
         ("Database", components.database),
+        ("Scheduler", components.scheduler),
         ("GPU backend", components.gpu_backend),
     ):
         fields.append((label, ": ".join(filter(None, (component.status, component.detail)))))

@@ -4,16 +4,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from gpuqueue.api.auth import require_api_key
+from gpuqueue.api.auth import require_viewer
 from gpuqueue.api.dependencies import ComponentsDependency
-from gpuqueue.api.schemas.common import ErrorResponse
+from gpuqueue.api.schemas.common import DENIED
 from gpuqueue.api.schemas.queue import QueueResponse
 from gpuqueue.constants import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 
 router = APIRouter(
     tags=["queue"],
-    dependencies=[Depends(require_api_key)],
-    responses={401: {"model": ErrorResponse}},
+    dependencies=[Depends(require_viewer)],
+    responses=DENIED,
 )
 
 

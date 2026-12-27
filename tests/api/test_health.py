@@ -43,6 +43,7 @@ def test_healthy(
         "components": {
             "database": {"status": "ok", "detail": None},
             "gpu_backend": {"status": "ok", "detail": None},
+            "scheduler": {"status": "unknown", "detail": "It has not been started."},
         },
     }
 

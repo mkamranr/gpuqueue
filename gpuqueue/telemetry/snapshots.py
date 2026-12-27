@@ -39,7 +39,23 @@ class Freshness(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class TelemetryState:
-    """The latest snapshot and whether it is recent enough to act on."""
+    """The latest snapshot of a machine and whether it is recent enough to act on."""
 
     freshness: Freshness
     snapshot: HardwareSnapshot | None
+    workers: tuple["WorkerTelemetry", ...] = ()
+    """The same for every worker, if this is the daemon's own machine."""
+
+    def of(self, worker: str | None) -> "TelemetryState":
+        """Return the state of one machine: a worker, or with ``None`` the daemon's own."""
+        if worker is None:
+            return self
+        found = next((item.state for item in self.workers if item.name == worker), None)
+        return found or TelemetryState(Freshness.NONE, None)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerTelemetry:
+    name: str
+    enabled: bool
+    state: TelemetryState

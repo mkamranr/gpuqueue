@@ -1,6 +1,6 @@
 """Schemas shared by every endpoint."""
 
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel
 
@@ -14,6 +14,12 @@ class ErrorBody(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
+
+
+DENIED: Final[dict[int | str, dict[str, Any]]] = {
+    401: {"model": ErrorResponse, "description": "No valid key was sent."},
+    403: {"model": ErrorResponse, "description": "The key's role does not allow this."},
+}
 
 
 class Pagination(BaseModel):

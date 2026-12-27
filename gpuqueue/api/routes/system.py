@@ -8,14 +8,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from gpuqueue import __version__
-from gpuqueue.api.auth import require_api_key
+from gpuqueue.api.auth import require_viewer
 from gpuqueue.api.dependencies import (
     ComponentsDependency,
     GPUManagerDependency,
     JobManagerDependency,
     TelemetryDependency,
+    WorkerHubDependency,
 )
-from gpuqueue.api.schemas.common import ErrorResponse
+from gpuqueue.api.schemas.common import DENIED
 from gpuqueue.api.schemas.gpus import GPUResponse
 from gpuqueue.api.schemas.system import (
     DurationResponse,
@@ -32,8 +33,8 @@ from gpuqueue.api.schemas.system import (
 
 router = APIRouter(
     tags=["system"],
-    dependencies=[Depends(require_api_key)],
-    responses={401: {"model": ErrorResponse}},
+    dependencies=[Depends(require_viewer)],
+    responses=DENIED,
 )
 
 
@@ -66,6 +67,7 @@ def get_system_info(
             allow_unbounded_jobs=settings.gpu.allow_unbounded_jobs,
             gpu_safety_margin_gb=settings.gpu.safety_margin_gb,
         ),
+        default_worker=settings.default_worker,
     )
 
 
@@ -74,11 +76,11 @@ def get_system_metrics(
     components: ComponentsDependency,
     jobs: JobManagerDependency,
     gpus: GPUManagerDependency,
-    telemetry: TelemetryDependency,
+    hub: WorkerHubDependency,
 ) -> SystemMetricsResponse:
     """Return current totals, and measurements since the daemon started."""
     runtime = components.metrics.snapshot()
-    state = telemetry.state()
+    state = hub.fleet()
     details = gpus.list()
     held = [reservation for detail in details for reservation in detail.reservations]
     return SystemMetricsResponse(

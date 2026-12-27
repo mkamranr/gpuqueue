@@ -35,6 +35,12 @@ class AuthenticationError(GPUQueueError):
         super().__init__(message)
 
 
+class PermissionDeniedError(GPUQueueError):
+    """The credential is valid but does not allow this."""
+
+    code = "FORBIDDEN"
+
+
 class ConfigurationError(GPUQueueError):
     """Configuration is missing, malformed, or unsafe."""
 
@@ -120,6 +126,52 @@ class ReservationConflictError(ConflictError):
     """A reservation would violate exclusivity or duplicate an existing one."""
 
     code = "RESERVATION_CONFLICT"
+
+
+class InvalidKeyError(DomainError):
+    """An API key cannot be created like this."""
+
+    code = "INVALID_KEY"
+
+
+class InvalidWorkerError(DomainError):
+    """A worker cannot be registered like this."""
+
+    code = "INVALID_WORKER"
+
+
+class WorkerIncompatibleError(ConflictError):
+    """The worker and the daemon do not understand each other."""
+
+    code = "WORKER_INCOMPATIBLE"
+
+    def __init__(self, expected: int, actual: int) -> None:
+        super().__init__(
+            "The worker and the daemon run versions of GPUQueue that do not work together. "
+            "Install the same version on both.",
+            details={"expected_protocol": expected, "actual_protocol": actual},
+        )
+
+
+class WorkerReplacedError(ConflictError):
+    """Another process has since connected as the same worker."""
+
+    code = "WORKER_REPLACED"
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"Another process has connected as worker '{name}' since.")
+
+
+class WorkerElsewhereError(ConflictError):
+    """A different machine connected as a worker that still has jobs."""
+
+    code = "WORKER_ELSEWHERE"
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            f"Worker '{name}' still has jobs on a different machine. Start it there. If that "
+            "machine is gone, remove the worker by force and add it again."
+        )
 
 
 class DispatchError(GPUQueueError):

@@ -1,0 +1,15 @@
+# An example configuration of Prometheus. Merge the parts into your own; see docs/observability.md.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - gpuqueue-alerts.yml
+
+scrape_configs:
+  - job_name: gpuqueue
+    # Made with: gpuqueue key add prometheus --role monitor
+    authorization:
+      credentials_file: /etc/prometheus/gpuqueue_key
+    static_configs:
+      - targets: ["127.0.0.1:8765"]

@@ -2,9 +2,6 @@
 
 import os
 import signal
-import socket
-import subprocess
-import sys
 import time
 from collections import Counter
 from collections.abc import Iterator
@@ -12,49 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from gpuqueue import GPUQueue
 from gpuqueue.config import DatabaseConfig
 from gpuqueue.database import Database
 from gpuqueue.sdk import JobStatus
 from tests.execution.bench import is_running
-
-SCRIPT = Path(__file__).with_name("daemon_process.py")
-
-
-class Daemon:
-    def __init__(self, directory: Path) -> None:
-        with socket.create_server(("127.0.0.1", 0)) as listener:
-            self.port = listener.getsockname()[1]
-        self.directory = directory
-        self.log = directory / "daemon.log"
-        self.process: subprocess.Popen[bytes] | None = None
-        self.queue: GPUQueue | None = None
-
-    def start(self) -> GPUQueue:
-        environment = os.environ | {
-            "GPUQUEUE_SERVER__PORT": str(self.port),
-            "GPUQUEUE_DATABASE__URL": f"sqlite:///{self.directory}/gpuqueue.db",
-            "GPUQUEUE_EXECUTION__LOG_DIRECTORY": str(self.directory / "logs"),
-            "GPUQUEUE_SECURITY__AUTHENTICATION_ENABLED": "false",
-            "GPUQUEUE_SCHEDULER__INTERVAL_MS": "20",
-            "GPUQUEUE_GPU__TELEMETRY_INTERVAL_SECONDS": "0.05",
-            "PYTHONPATH": str(SCRIPT.parents[2]),
-        }
-        with self.log.open("ab") as log:
-            self.process = subprocess.Popen(
-                [sys.executable, SCRIPT], env=environment, stdout=log, stderr=log
-            )
-        self.queue = GPUQueue(f"http://127.0.0.1:{self.port}", read_retries=6)
-        self.queue.health()  # Repeated until the daemon answers.
-        return self.queue
-
-    def kill(self, signum: signal.Signals = signal.SIGKILL) -> None:
-        if self.queue is not None:
-            self.queue.close()
-        if self.process is not None:
-            self.process.send_signal(signum)
-            self.process.wait(30)
-            self.process = None
+from tests.integration.support import Daemon, python, wait_running
 
 
 @pytest.fixture
@@ -63,21 +22,6 @@ def daemon(tmp_path: Path) -> Iterator[Daemon]:
     daemon = Daemon(tmp_path)
     yield daemon
     daemon.kill()
-
-
-def python(code: str) -> list[str]:
-    return [sys.executable, "-c", code]
-
-
-def wait_running(queue: GPUQueue, job_id: str) -> int:
-    for _ in range(400):
-        job = queue.get_job(job_id)
-        if job.status is JobStatus.RUNNING:
-            assert job.latest_attempt is not None
-            assert job.latest_attempt.pid is not None
-            return job.latest_attempt.pid
-        time.sleep(0.05)
-    raise AssertionError("the job never started")
 
 
 def test_survivor_keeps_its_gpu_and_can_still_be_cancelled(daemon: Daemon) -> None:

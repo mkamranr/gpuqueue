@@ -77,10 +77,22 @@ def disable(
 
 
 def print_gpus(gpus: list[GPU]) -> None:
+    fleet = any(gpu.worker is not None for gpu in gpus)
     print_table(
-        ("INDEX", "UUID", "NAME", "MEMORY USED", "RESERVED", "LOAD", "TEMP", "STATE"),
+        (
+            *(("MACHINE",) if fleet else ()),
+            "INDEX",
+            "UUID",
+            "NAME",
+            "MEMORY USED",
+            "RESERVED",
+            "LOAD",
+            "TEMP",
+            "STATE",
+        ),
         [
             (
+                *((gpu.worker or "local",) if fleet else ()),
                 gpu.index,
                 gpu.uuid,
                 gpu.name,
@@ -102,6 +114,7 @@ def _print_gpu(gpu: GPU, output: OutputFormat) -> None:
     print_fields(
         [
             ("UUID", gpu.uuid),
+            ("Machine", gpu.worker),
             ("Index", gpu.index),
             ("Name", gpu.name),
             ("State", _state(gpu)),

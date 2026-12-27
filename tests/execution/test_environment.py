@@ -23,7 +23,7 @@ def test_precedence_and_secrecy(database: Database, now: datetime) -> None:
     with database.write() as uow:
         uow.gpus.upsert(uuid="GPU-a", current_index=3, name="T", total_memory_mb=9999, now=now)
         job, attempt = JobLifecycle(uow, now=now).schedule(
-            submitted.id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a"
+            submitted.id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"]
         )
     inherited = {
         "PATH": "/bin",
@@ -41,6 +41,7 @@ def test_precedence_and_secrecy(database: Database, now: datetime) -> None:
         also_inherit=["HF_HOME", "GPUQUEUE_DATABASE__URL"],
         progress_url="http://x/progress",
         progress_token="t",  # noqa: S106
+        gpu_environment={"CUDA_VISIBLE_DEVICES": "GPU-a", "GPUQUEUE_JOB_ID": "forged"},
     ) == {
         "PATH": "/bin",
         "LANG": "C",
@@ -53,4 +54,5 @@ def test_precedence_and_secrecy(database: Database, now: datetime) -> None:
         "GPUQUEUE_PROGRESS_URL": "http://x/progress",
         "GPUQUEUE_PROGRESS_TOKEN": "t",
         "GPUQUEUE_RESERVED_MEMORY_MB": "1024",
+        "GPUQUEUE_GPU_COUNT": "1",
     }

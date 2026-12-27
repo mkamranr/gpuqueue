@@ -17,7 +17,8 @@ with GPUQueue() as queue:
     print(queue.get_logs(job.id, tail=20).text)
 ```
 
-`command` is a list, not a shell string. It and `working_dir` refer to the daemon's machine.
+`command` is a list, not a shell string. It and `working_dir` refer to the machine that runs the job: the daemon's, unless `worker` names
+[another](workers.md) or is `"any"`.
 
 Runnable examples are in [`examples/`](../examples).
 
@@ -48,7 +49,8 @@ export GPUQUEUE_API_KEY="$(cat ~/.local/share/gpuqueue/api_key)"
 | `submit(command, ...)` | Returns a receipt with `id`, `status`, and `created_at` |
 | `get_job(id)`, `list_jobs(...)` | Details of one job; a page of jobs, newest first |
 | `wait(id, timeout=None, poll_interval=2)` | Polls until the job is over |
-| `cancel(id)`, `retry(id)` | Return a receipt |
+| `cancel(id)`, `retry(id)`, `pause(id)`, `resume(id)` | Return a receipt |
+| `estimate_memory(name, group=None)` | What earlier jobs with this name used |
 | `queue(limit=100)` | Which jobs hold a GPU, which wait, and why |
 | `get_logs(id, ...)`, `get_events(id, ...)` | Output; history, including why a job is waiting |
 
@@ -56,13 +58,37 @@ export GPUQUEUE_API_KEY="$(cat ~/.local/share/gpuqueue/api_key)"
 | --- | --- |
 | `list_gpus()`, `get_gpu(uuid)` | Telemetry and reservations |
 | `enable_gpu(uuid)`, `disable_gpu(uuid)` | Allow or stop new jobs on a GPU |
+| `list_workers()`, `get_worker(name)` | [Other machines](workers.md) that run jobs |
+| `add_worker(name)`, `renew_worker_token(name)` | Return a `token`, shown only once |
+| `enable_worker(name)`, `disable_worker(name)`, `remove_worker(name, force=False)` | Allow or stop new jobs on a worker; remove it |
+| `identity()` | The name and role of the key in use |
+| `list_keys()`, `add_key(name, role, expires_in_days=None)`, `renew_key(name)`, `remove_key(name)` | [Keys](security.md#keys-and-roles) for others. Adding and renewing return a `secret`, shown only once |
+| `audit(actor=None, action=None, target=None)` | Who changed what |
 | `health()`, `version()`, `system_info()`, `system_metrics()` | `health()` needs no key |
+
+### More than one GPU, and more than one job
+
+```python
+estimate = queue.estimate_memory("train", group="research")
+queue.submit(
+    ["torchrun", "--nproc-per-node", "2", "train.py"],
+    name="train",
+    group="research",
+    gpu_count=2,
+    vram_gb=estimate.vram_gb or 20,  # Per GPU. None if too few runs were measured.
+    placement="separate",
+    pausable=True,
+)
+```
+
+See [several GPUs](scheduler.md#several-gpus), [placement](scheduler.md#placement), [pausing](scheduler.md#pausing), and
+[estimates](scheduler.md#memory-estimates).
 
 ### Waiting
 
 `wait` returns the job **whether or not it succeeded**, so check `status`. After `timeout` seconds it raises
 `WaitTimeoutError`, which is also a `TimeoutError`; the job keeps running. `submit(timeout_seconds=...)` is different: it
-limits how long the job may run.
+limits how long the job may run. A paused job is not over, so `wait` goes on.
 
 ### Following output
 
@@ -87,7 +113,7 @@ Import them from `gpuqueue.sdk`. All derive from `GPUQueueClientError`.
 | `APIConnectionError` | The daemon could not be reached, or the connection broke |
 | `APITimeoutError` | It did not answer in time (an `APIConnectionError`) |
 | `InvalidRequestError` | The request is invalid or against server policy |
-| `AuthenticationError`, `NotFoundError`, `ConflictError`, `ServerError` | 401, 404, 409, 5xx |
+| `AuthenticationError`, `PermissionDeniedError`, `NotFoundError`, `ConflictError`, `ServerError` | 401, 403, 404, 409, 5xx |
 | `InvalidResponseError` | The answer did not come from a compatible daemon |
 | `WaitTimeoutError` | `wait` ran out of time |
 

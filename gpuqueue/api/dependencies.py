@@ -7,11 +7,12 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from gpuqueue.config import Settings
-from gpuqueue.core import GPUManager, JobManager, QueueView, StatisticsReader
+from gpuqueue.core import AccessManager, GPUManager, JobManager, QueueView, StatisticsReader
 from gpuqueue.database import Database
 from gpuqueue.execution import LogStore
 from gpuqueue.metrics import RuntimeMetrics
 from gpuqueue.telemetry import TelemetryCollector
+from gpuqueue.workers import WorkerHub, WorkerManager
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -28,6 +29,9 @@ class Components:
     logs: LogStore
     metrics: RuntimeMetrics
     active_attempts: Callable[[], int]
+    hub: WorkerHub
+    workers: WorkerManager
+    access: AccessManager
 
 
 def get_components(request: Request) -> Components:
@@ -57,6 +61,21 @@ def get_log_store(components: ComponentsDependency) -> LogStore:
     return components.logs
 
 
+def get_worker_hub(components: ComponentsDependency) -> WorkerHub:
+    return components.hub
+
+
+def get_worker_manager(components: ComponentsDependency) -> WorkerManager:
+    return components.workers
+
+
+def get_access_manager(components: ComponentsDependency) -> AccessManager:
+    return components.access
+
+
+AccessDependency = Annotated[AccessManager, Depends(get_access_manager)]
+WorkerHubDependency = Annotated[WorkerHub, Depends(get_worker_hub)]
+WorkerManagerDependency = Annotated[WorkerManager, Depends(get_worker_manager)]
 DatabaseDependency = Annotated[Database, Depends(get_database)]
 TelemetryDependency = Annotated[TelemetryCollector, Depends(get_telemetry)]
 JobManagerDependency = Annotated[JobManager, Depends(get_job_manager)]

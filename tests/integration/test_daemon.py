@@ -11,10 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gpuqueue.config import ServerConfig, Settings
-from gpuqueue.daemon import build_app, exclusive_lock, local_api_url
+from gpuqueue.daemon import build_app, local_api_url
 from gpuqueue.database import Database
 from gpuqueue.exceptions import DaemonAlreadyRunningError
 from gpuqueue.hardware.fake import FakeHardwareProvider
+from gpuqueue.locks import exclusive_lock
 
 JOBS = "/api/v1/jobs"
 

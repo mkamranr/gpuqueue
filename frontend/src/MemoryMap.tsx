@@ -1,11 +1,19 @@
-import { useAction } from "./api";
-import { duration, gigabytes, jobTitle, secondsBetween, whyWaiting } from "./format";
+import { useAction, useRights } from "./api";
+import { duration, gigabytes, gpuNames, jobTitle, moment, secondsBetween, whyWaiting } from "./format";
 import { useTicking } from "./parts";
 import { jobLink } from "./router";
-import type { AssignedJobResponse, GPUResponse, QueuedJobResponse } from "./types";
+import type {
+  AssignedJobResponse,
+  GPUResponse,
+  HoldResponse,
+  QueuedJobResponse,
+  WorkerResponse,
+} from "./types";
 
 interface Props {
+  hold: HoldResponse | null;
   gpus: GPUResponse[];
+  workers: WorkerResponse[];
   assigned: AssignedJobResponse[];
   waiting: QueuedJobResponse[];
   marginMb: number;
@@ -23,15 +31,40 @@ export function rulerTicks(maximumMb: number): number[] {
  * GPUs and waiting jobs drawn to one scale, so that whether a job fits is something to see: a
  * waiting block starts when some GPU has a gap at least as long.
  */
-export function MemoryMap({ gpus, assigned, waiting, marginMb, onChanged }: Props) {
+export function MemoryMap({
+  gpus,
+  workers,
+  assigned,
+  waiting,
+  hold,
+  marginMb,
+  onChanged,
+}: Props) {
   const now = useTicking(assigned.length > 0);
-  const names = new Map(gpus.map((gpu) => [gpu.uuid, `GPU ${gpu.index}`]));
+  const names = gpuNames(gpus);
   const scaleMb = Math.max(...gpus.map((gpu) => gpu.total_memory_mb), 1024);
   const width = (mb: number) => `${(Math.min(mb, scaleMb) / scaleMb) * 100}%`;
 
+  const rows = (worker: string | null) =>
+    gpus
+      .filter((gpu) => gpu.worker === worker)
+      .map((gpu) => (
+        <GpuRow
+          key={gpu.uuid}
+          gpu={gpu}
+          jobs={assigned.filter((item) => item.gpu_uuid === gpu.uuid)}
+          width={width}
+          keptFor={hold?.gpu_uuids.includes(gpu.uuid) ? hold.job_id : null}
+          marginMb={marginMb}
+          now={now}
+          onChanged={onChanged}
+        />
+      ));
+  const own = rows(null);
+
   return (
     <div className="map">
-      {gpus.length > 0 && (
+      {(gpus.length > 0 || workers.length > 0) && (
         <section aria-label="GPUs">
           <div className="row ruler" aria-hidden="true">
             <span />
@@ -43,17 +76,29 @@ export function MemoryMap({ gpus, assigned, waiting, marginMb, onChanged }: Prop
               ))}
             </div>
           </div>
-          {gpus.map((gpu) => (
-            <GpuRow
-              key={gpu.uuid}
-              gpu={gpu}
-              jobs={assigned.filter((item) => item.gpu_uuid === gpu.uuid)}
-              width={width}
-              marginMb={marginMb}
-              now={now}
-              onChanged={onChanged}
-            />
-          ))}
+          {workers.length === 0 ? (
+            own
+          ) : (
+            <>
+              {own.length > 0 && (
+                <div className="machine" role="group" aria-label="This machine">
+                  <h2>This machine</h2>
+                  {own}
+                </div>
+              )}
+              {workers.map((worker) => (
+                <div
+                  key={worker.name}
+                  className="machine"
+                  role="group"
+                  aria-label={worker.name}
+                >
+                  <MachineHead worker={worker} onChanged={onChanged} />
+                  {rows(worker.name)}
+                </div>
+              ))}
+            </>
+          )}
           <p className="key">
             <span>
               <span className="swatch reserved" /> Reserved by a job
@@ -101,8 +146,11 @@ export function MemoryMap({ gpus, assigned, waiting, marginMb, onChanged }: Prop
                     >
                       <span className="name">
                         {item.required_memory_mb === null
-                          ? "A whole GPU"
+                          ? item.gpu_count > 1
+                            ? "All memory"
+                            : "A whole GPU"
                           : gigabytes(item.required_memory_mb)}
+                        {item.gpu_count > 1 && ` on each of ${item.gpu_count} GPUs`}
                         {item.exclusive && item.required_memory_mb !== null && ", alone"}
                       </span>
                     </span>
@@ -118,10 +166,56 @@ export function MemoryMap({ gpus, assigned, waiting, marginMb, onChanged }: Prop
   );
 }
 
+function MachineHead({ worker, onChanged }: { worker: WorkerResponse; onChanged: () => void }) {
+  const action = useAction();
+  const { admin } = useRights();
+  const { name, status, enabled, detail, last_seen_at } = worker;
+
+  async function toggle() {
+    const change = enabled ? "disable" : "enable";
+    if (await action.run(`/workers/${encodeURIComponent(name)}/${change}`)) onChanged();
+  }
+
+  return (
+    <>
+      <h2>{name}</h2>
+      <p className="quiet facts">
+        <span>
+          {status === "online" && "Connected."}
+          {status === "new" && (
+            <>
+              Has never connected. Run <code>gpuqueue worker join</code> on it.
+            </>
+          )}
+          {status === "offline" && (
+            <strong className="problem">
+              Not connected
+              {last_seen_at && `, last seen ${moment(last_seen_at)}`}. Its jobs may still be running.
+            </strong>
+          )}
+          {detail && ` ${detail}`}
+          {!enabled && " Turned off for new jobs."}
+        </span>
+        {admin && (
+          <button type="button" className="plain" disabled={action.busy} onClick={toggle}>
+            {enabled ? "Turn off machine for new jobs" : "Turn on machine for new jobs"}
+          </button>
+        )}
+      </p>
+      {action.error && (
+        <p className="problem" role="alert">
+          {action.error}
+        </p>
+      )}
+    </>
+  );
+}
+
 function GpuRow({
   gpu,
   jobs,
   width,
+  keptFor,
   marginMb,
   now,
   onChanged,
@@ -129,11 +223,13 @@ function GpuRow({
   gpu: GPUResponse;
   jobs: AssignedJobResponse[];
   width: (mb: number) => string;
+  keptFor: string | null;
   marginMb: number;
   now: number;
   onChanged: () => void;
 }) {
   const action = useAction();
+  const { admin } = useRights();
   const metrics = gpu.telemetry.metrics;
   const facts = [
     metrics?.gpu_utilization_percent != null && `${metrics.gpu_utilization_percent}% load`,
@@ -194,14 +290,22 @@ function GpuRow({
         <p className="quiet facts">
           <span>
             {metrics?.used_memory_mb != null && `${gigabytes(metrics.used_memory_mb)} in use. `}
-            {facts.join(", ")}
+            {facts.length > 0 && `${facts.join(", ")}.`}
             {gpu.telemetry.status === "stale" && " These readings are old."}
             {gpu.telemetry.status === "unavailable" && (gpu.telemetry.detail ?? "Cannot be read.")}
             {!gpu.enabled && " Turned off for new jobs."}
+            {keptFor && (
+              <>
+                {" "}
+                Being kept free for <a href={jobLink(keptFor)}>a job that has waited long</a>.
+              </>
+            )}
           </span>
-          <button type="button" className="plain" disabled={action.busy} onClick={toggle}>
-            {gpu.enabled ? "Turn off for new jobs" : "Turn on for new jobs"}
-          </button>
+          {admin && (
+            <button type="button" className="plain" disabled={action.busy} onClick={toggle}>
+              {gpu.enabled ? "Turn off for new jobs" : "Turn on for new jobs"}
+            </button>
+          )}
         </p>
         {action.error && (
           <p className="problem" role="alert">

@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import PurePosixPath
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 
 from pydantic import (
     BaseModel,
@@ -14,17 +14,20 @@ from pydantic import (
     WithJsonSchema,
     field_serializer,
     field_validator,
+    model_validator,
 )
 
 from gpuqueue.constants import (
     MAX_COMMAND_BYTES,
     MAX_ENVIRONMENT_BYTES,
+    MAX_GROUP_LENGTH,
     MAX_JOB_NAME_LENGTH,
     MAX_METADATA_BYTES,
 )
-from gpuqueue.domain.enums import AttemptStatus, JobPriority, JobStatus, LogStream
+from gpuqueue.domain.enums import AttemptStatus, JobPriority, JobStatus, LogStream, Placement
 from gpuqueue.domain.resources import ResourceRequest
 
+_GROUP = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -36,6 +39,8 @@ class ExecutionPolicy(BaseModel):
     timeout_seconds: int | None = Field(default=None, gt=0)
     retries: int = Field(default=0, ge=0)
     termination_grace_seconds: float | None = Field(default=None, ge=0)
+    pausable: bool = False
+    """Whether the program saves its work and exits when asked to; see docs/scheduler.md."""
 
 
 class JobSpec(BaseModel):
@@ -50,6 +55,8 @@ class JobSpec(BaseModel):
 
     command: tuple[str, ...] = Field(min_length=1)
     name: str | None = Field(default=None, min_length=1, max_length=MAX_JOB_NAME_LENGTH)
+    group: str | None = Field(default=None, max_length=MAX_GROUP_LENGTH, pattern=_GROUP)
+    """Related jobs: for quotas, placement, and memory estimates."""
     working_dir: str | None = None
     resources: ResourceRequest = ResourceRequest()
     priority: Annotated[
@@ -115,6 +122,12 @@ class JobSpec(BaseModel):
             raise ValueError(f"must not exceed {MAX_METADATA_BYTES} bytes when encoded as JSON")
         return value
 
+    @model_validator(mode="after")
+    def _check_placement(self) -> Self:
+        if self.resources.placement is not Placement.ANY and self.group is None:
+            raise ValueError("resources.placement needs a group")
+        return self
+
 
 @dataclass(frozen=True, slots=True)
 class Job:
@@ -134,6 +147,8 @@ class Job:
     finished_at: datetime | None
     retry_at: datetime | None
     """When a job in ``RETRY_WAIT`` is queued again."""
+    submitted_by: str | None = None
+    """The name of the API key. ``None`` for jobs from before 1.0."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +159,8 @@ class JobAttempt:
     job_id: str
     attempt_number: int
     status: AttemptStatus
-    gpu_uuid: str | None
+    gpu_uuids: tuple[str, ...]
+    """In the order in which the program sees them."""
     pid: int | None
     pgid: int | None
     process_start_identity: str | None
@@ -154,6 +170,13 @@ class JobAttempt:
     error_message: str | None
     started_at: datetime | None
     finished_at: datetime | None
+    worker: str | None = None
+    """The worker that runs it, or ``None`` for the daemon's own machine."""
+
+    @property
+    def gpu_uuid(self) -> str | None:
+        """The first GPU, for clients from before jobs could have several."""
+        return self.gpu_uuids[0] if self.gpu_uuids else None
 
 
 @dataclass(frozen=True, slots=True)

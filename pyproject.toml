@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 keywords = ["gpu", "scheduler", "queue", "cuda", "nvidia"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3.12",
@@ -44,6 +44,7 @@ dev = [
   "gpuqueue[comfyui,mcp]",
   "httpx2>=2,<3",
   "mypy>=1.13",
+  "prometheus-client>=0.21",
   "pytest>=8.3",
   "ruff>=0.8",
   "types-pyyaml>=6.0.12",

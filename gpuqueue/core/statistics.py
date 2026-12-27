@@ -73,9 +73,9 @@ class StatisticsReader:
         outcomes = Counter((moment.astimezone(zone).date(), status) for status, moment in ended)
         gpu_job_seconds: defaultdict[str, float] = defaultdict(float)
         for item in attempts:
-            if item.gpu_uuid is not None:
-                start, end = max(item.started_at, since), item.finished_at or until
-                gpu_job_seconds[item.gpu_uuid] += max((end - start).total_seconds(), 0)
+            start, end = max(item.started_at, since), item.finished_at or until
+            for gpu_uuid in item.gpu_uuids:
+                gpu_job_seconds[gpu_uuid] += max((end - start).total_seconds(), 0)
         return Statistics(
             since=since,
             until=until,

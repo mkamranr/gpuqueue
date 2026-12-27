@@ -13,6 +13,8 @@ class JobStatus(StrEnum):
     SCHEDULED = "SCHEDULED"
     STARTING = "STARTING"
     RUNNING = "RUNNING"
+    PAUSING = "PAUSING"
+    PAUSED = "PAUSED"
     CANCELLING = "CANCELLING"
     RETRY_WAIT = "RETRY_WAIT"
     COMPLETED = "COMPLETED"
@@ -64,6 +66,8 @@ class Attempt(_Model):
     attempt_number: int
     status: JobStatus
     gpu_uuid: str | None
+    """The first of ``gpu_uuids``."""
+    gpu_uuids: list[str] = []
     pid: int | None
     exit_code: int | None
     """Negative means killed by that signal."""
@@ -71,6 +75,8 @@ class Attempt(_Model):
     error_message: str | None
     started_at: datetime | None
     finished_at: datetime | None
+    worker: str | None = None
+    """The worker that runs it, or ``None`` for the daemon's own machine."""
 
 
 class Resources(_Model):
@@ -79,12 +85,17 @@ class Resources(_Model):
     cpu_cores: int | None
     system_ram_gb: float | None
     exclusive: bool
+    gpu_count: int = 1
+    placement: str = "any"
+    worker: str | None = None
+    """A worker's name, ``local``, or ``any``."""
 
 
 class Execution(_Model):
     timeout_seconds: int | None
     retries: int
     termination_grace_seconds: float | None
+    pausable: bool = False
 
 
 class JobSummary(_Model):
@@ -102,6 +113,9 @@ class JobSummary(_Model):
     finished_at: datetime | None
     retry_at: datetime | None = None
     """When a job in ``RETRY_WAIT`` is queued again."""
+    group: str | None = None
+    submitted_by: str | None = None
+    """The name of the API key."""
 
 
 class Job(JobSummary):
@@ -114,6 +128,16 @@ class Job(JobSummary):
     metadata: dict[str, Any]
     result: dict[str, Any] | None
     latest_attempt: Attempt | None
+    peak_memory_mb: int | None = None
+    """The most that the latest attempt was seen using on any one GPU, if that can be measured."""
+
+
+class MemoryEstimate(_Model):
+    runs: int
+    """How many completed, measured runs it is based on."""
+    highest_peak_mb: int | None
+    vram_gb: float | None
+    """What to declare per GPU. ``None`` if there are too few runs to say."""
 
 
 class JobPage(_Model):
@@ -184,9 +208,45 @@ class GPU(_Model):
     last_seen_at: datetime
     reservations: GPUReservations
     telemetry: GPUTelemetry
+    worker: str | None = None
+    """The worker that has it, or ``None`` for the daemon's own machine."""
+
+
+class WorkerCapabilities(_Model):
+    version: str
+    """Of GPUQueue."""
+    hostname: str
+    platform: str
+    python_version: str
+    cpu_count: int | None
+    memory_mb: int | None
+
+
+class Worker(_Model):
+    """Another machine that runs jobs for the daemon."""
+
+    name: str
+    status: str
+    """``new`` (it has never connected), ``online``, or ``offline``."""
+    enabled: bool
+    detail: str | None
+    """What is wrong with its GPUs, if anything."""
+    gpu_count: int
+    active_attempts: int
+    created_at: datetime
+    last_seen_at: datetime | None
+    gpu_driver_version: str | None
+    capabilities: WorkerCapabilities | None
+
+
+class WorkerToken(_Model):
+    worker: Worker
+    token: str
 
 
 class AssignedJob(_Model):
+    """One job on one GPU. A job that uses several GPUs appears once for each."""
+
     job: JobSummary
     gpu_uuid: str
     reserved_memory_mb: int | None
@@ -212,6 +272,16 @@ class QueuedJob(_Model):
     reason: str | None
     """``None`` if it can start now."""
     gpus: list[Rejection]
+    gpu_count: int = 1
+    details: dict[str, Any] = {}
+    """The figures behind some reasons, such as a quota."""
+
+
+class Hold(_Model):
+    """GPUs on which nothing new starts until one waiting job has them."""
+
+    job_id: str
+    gpu_uuids: list[str]
 
 
 class Queue(_Model):
@@ -220,6 +290,8 @@ class Queue(_Model):
     """In the order in which they are considered."""
     waiting_total: int
     retrying: list[JobSummary]
+    paused: list[JobSummary] = []
+    hold: Hold | None = None
 
 
 class ComponentHealth(_Model):
@@ -230,6 +302,7 @@ class ComponentHealth(_Model):
 class HealthComponents(_Model):
     database: ComponentHealth
     gpu_backend: ComponentHealth
+    scheduler: ComponentHealth = ComponentHealth(status="unknown", detail=None)
 
 
 class Health(_Model):
@@ -237,6 +310,44 @@ class Health(_Model):
     """Health of the daemon itself. A GPU backend problem does not change it."""
     version: str
     components: HealthComponents
+
+
+class Identity(_Model):
+    """Which key the client uses."""
+
+    name: str
+    role: str
+    """``monitor``, ``viewer``, ``submitter``, or ``admin``."""
+
+
+class Key(_Model):
+    name: str
+    role: str
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+
+
+class KeySecret(_Model):
+    key: Key
+    secret: str
+    """The API key itself. The daemon does not return it again."""
+
+
+class AuditRecord(_Model):
+    id: int
+    at: datetime
+    actor: str
+    """The name of the key that was used."""
+    role: str
+    action: str
+    target: str | None
+    request_id: str | None
+
+
+class AuditPage(_Model):
+    items: list[AuditRecord]
+    pagination: Pagination
 
 
 class Version(_Model):
@@ -262,6 +373,8 @@ class SystemInfo(_Model):
     started_at: datetime
     uptime_seconds: float
     job_limits: JobLimits
+    default_worker: str = "local"
+    """Where jobs run that do not say: ``local`` or ``any``."""
 
 
 class Durations(_Model):

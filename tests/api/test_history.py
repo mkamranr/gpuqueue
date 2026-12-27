@@ -57,7 +57,7 @@ def test_history_shows_gaps(
     provider.unavailable_reason = "No driver."
     telemetry.collect_once()
     response = GPUHistoryResponse.build(
-        ["GPU-a"], telemetry.history.since(start), interval_seconds=10
+        {"GPU-a": telemetry.history.since(start)}, interval_seconds=10
     )
     assert [sample.used_memory_mb for sample in response.items[0].samples] == [100, None]
 
@@ -115,7 +115,7 @@ class History:
         self.clock.advance((now - submitted).total_seconds())
         with self.database.write() as uow:
             lifecycle = JobLifecycle(uow, now=started)
-            _, attempt = lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid=gpu)
+            _, attempt = lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=[gpu])
             lifecycle.advance(job_id, expected=JobStatus.SCHEDULED, target=JobStatus.STARTING)
             uow.attempts.record_process(
                 attempt.id, pid=1, pgid=1, process_start_identity="x", now=started

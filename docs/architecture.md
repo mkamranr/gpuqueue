@@ -13,6 +13,7 @@ GPUQueue is a modular monolith: one daemon, one database, clear internal boundar
 | `telemetry` | Background sampling and snapshots |
 | `execution` | [Processes](execution.md): launch, supervision, logs, recovery |
 | `dashboard` | The built [dashboard](dashboard.md). Its source is in `frontend/`, and it uses only the REST API |
+| `workers` | [Other machines](workers.md): the daemon's side, the worker's side, and what they say to each other |
 | `metrics` | In-memory measurements since the daemon started |
 | `integrations` | [Helpers and runners](integrations.md) for use inside jobs, and the MCP server. The daemon does not use them |
 | `daemon` | Assembles everything and controls start and stop order |
@@ -35,7 +36,7 @@ with database.write() as uow:
 - Status changes state the expected current status. A mismatch raises `StaleStateError`.
 
 Database constraints back up the application checks: one attempt in progress per job, one held
-reservation per attempt, and one held exclusive reservation per GPU. Exclusive *versus shared* claims
+reservation per attempt and GPU, and one held exclusive reservation per GPU. Exclusive *versus shared* claims
 on a GPU cannot be expressed as an index, so `ReservationRepository.create_pending` checks them under
 the write lock.
 
@@ -48,14 +49,33 @@ group is confirmed gone is the obligation of whoever moves a job to a terminal s
 its reservation, and the event log in one transaction. Every transition writes exactly one event whose payload
 holds `from` and `to`; reserving and releasing a GPU write their own.
 
-- `schedule()` creates the attempt and reserves its GPU. From then until the job ends, job and attempt share a status.
-- The reservation is `PENDING` until the job runs, `ACTIVE` while it runs, `RELEASING` while it is cancelled.
-- A terminal status releases the reservation, so it asserts that the process group is confirmed gone.
+- `schedule()` creates the attempt and reserves its GPUs, all or none. From then until the job ends, job and attempt share a status.
+- The reservation is `PENDING` until the job runs, `ACTIVE` while it runs or is asked to pause, `RELEASING` while it is cancelled.
+- A terminal status, or `PAUSED`, releases the reservation, so it asserts that the process group is confirmed gone.
 - `request_cancellation()` goes straight to `CANCELLED` only when no attempt is in progress. Otherwise it
   records `CANCELLING`. If that happens before launch, the launch's own transition to `STARTING` then fails,
   so a cancelled job cannot start.
 
+- A paused attempt is over. Resuming the job leads to a new attempt.
+
 `JobManager` applies server policy and defaults before a job is stored.
+
+`QueuePass` in `core/queue_rules.py` holds the rules that depend on other jobs, which are quotas and policies. The scheduler and
+`GET /queue` both use it, so that what people are told is what happens. `ResourceManager` judges GPUs, each on its own.
+
+## Workers
+
+The scheduler does not know where a job runs. It sees GPUs that belong to machines, and hands each scheduled attempt to a dispatcher.
+`FleetDispatcher` passes it to the local `ProcessExecutor` or to `WorkerHub`.
+
+- `WorkerHub` is the daemon's side. Workers only talk to its `sync()` and `append_log()`. It decides nothing about processes: an
+  attempt that may have started is over only when the worker says so, or when an operator removes the worker by force.
+- `WorkerAgent` is the worker's side. It has a database of its own and uses the same executor, recovery, log store, and telemetry as
+  the daemon, with the same job and attempt IDs. There is no scheduler and no API.
+- `sync` carries the full state in both directions and has the same effect if it is repeated. A session and a sequence number keep
+  delayed calls and second processes from changing anything.
+- Times are sent as "so many seconds ago", so the clocks of the machines need not agree.
+- `JobLifecycle.withdraw()` puts a job back into the queue that was assigned but certainly not started.
 
 ## Hardware and telemetry
 
@@ -71,14 +91,35 @@ blocks and also says whether the snapshot is fresh.
   reinitialised on the next cycle, and a session with a broken GPU at most every 30 seconds. A GPU
   added while every other GPU is healthy is only noticed after a restart.
 - **Memory rounds against admission:** free memory down, used memory up.
+- **Memory use of jobs** is recorded by `UsageRecorder` after a snapshot is published. It matches the driver's processes to
+  attempts by their environment, and its failures cannot disturb telemetry.
 - **Devices are never deleted**, because job history refers to them.
 - **`FakeHardwareProvider` cannot be selected by configuration**, so a daemon cannot report invented
   hardware.
 
+A backend can be a [plugin](plugins.md). `extensions.py` finds plugins by their entry points, and loads one only if the configuration names it.
+
 GPU problems appear under `components.gpu_backend` in the health response and never change the
 daemon's own status.
 
+## Access
+
+`api/auth.py` turns a key into a `Principal`, and each route says which role it needs. Whether somebody may change a job is decided in
+one place, `Principal.may_change_job_of`. Routes that change something write to the audit trail **after** it has happened, in a transaction
+of its own, so a crash in between can lose the entry but never the change.
+
+## Notifications
+
+Each notifier has a `NotificationSender` with its own thread. It reads the append-only events from the database and remembers the last one
+it passed on. Nothing in the scheduler knows about notifiers, so they cannot delay it, and events survive a restart.
+
+## Compatibility
+
+`scripts/contract.py` describes what users see, and compares it with what was recorded. See [Compatibility](compatibility.md).
+
 ## Differences from the specification
+
+**Transitions for workers.** `SCHEDULED` → `QUEUED` was added, for an offer taken back from a silent worker.
 
 **Hardware interface.** Section 10.1 sketches `discover_devices() -> list[GPUDevice]`. `discover()`
 returns a `DiscoveryResult` instead, so that a GPU which exists but cannot be identified is reported
@@ -92,6 +133,7 @@ rather than silently missing. MIG partitions are not listed; the parent GPU is.
 | `SCHEDULED` → `FAILED` | A failed dispatch is a failure, so that normal retry rules apply |
 | `SCHEDULED`, `STARTING` → `CANCELLING` | Otherwise a cancel request during launch would be refused |
 | `WAITING`, `RETRY_WAIT` → `CANCELLED` | Section 9.2 allows cancelling a queued job; these are also waiting with no process |
+| `PAUSING` and `PAUSED`, and the transitions to and from them | Cooperative pausing, a goal for 0.4 without details |
 
 A process that exits successfully while `CANCELLING` becomes `CANCELLED`, and the attempt keeps its exit code.
 `JobLifecycle.conclude()` decides this, and also whether a job is retried.
@@ -104,8 +146,8 @@ A process that exits successfully while `CANCELLING` becomes `CANCELLED`, and th
 **Admission.** Section 11.3 only defines the measured limit. The promised limit was added because section 7.5
 says reservations must prevent over-admission by *declared* requirements.
 
-**Progress credentials** are an HMAC of the attempt ID with a secret that only exists in the daemon's memory. Nothing
-needs to be stored or cleaned up, and a restart invalidates all of them.
+**Progress credentials** are an HMAC of the attempt ID with a secret in the daemon's database. Nothing needs to be stored or
+cleaned up for each attempt, and jobs on workers can still report after the daemon was restarted.
 
 **Schema.** Columns were added: `jobs.progress_updated_at`, which section 9.3 requires;
 `jobs.idempotency_key` and `jobs.request_fingerprint`, for section 15.5;

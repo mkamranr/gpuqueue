@@ -4,14 +4,14 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from gpuqueue.config import ExecutionConfig
-from gpuqueue.core import JobLifecycle, Outcome, ProgressTokens, resolve_working_dir
+from gpuqueue.core import JobLifecycle, Outcome, resolve_working_dir
 from gpuqueue.database import Database, UnitOfWork
 from gpuqueue.domain import Job, JobAttempt, JobStatus, LogStream
 from gpuqueue.exceptions import DatabaseError, DispatchError, StaleStateError
@@ -19,6 +19,7 @@ from gpuqueue.execution.environment import build_environment
 from gpuqueue.execution.log_capture import LogStore, LogWriter
 from gpuqueue.execution.process_runner import ManagedProcess
 from gpuqueue.execution.supervisor import Ending, ProcessSupervisor, StopReason, StopRequest
+from gpuqueue.hardware.base import cuda_environment
 from gpuqueue.logging import get_logger
 from gpuqueue.metrics import RuntimeMetrics
 
@@ -29,6 +30,12 @@ _log = get_logger("execution")
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+class TokenIssuer(Protocol):
+    """Provides the token with which an attempt reports its progress."""
+
+    def issue(self, attempt_id: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,9 +55,12 @@ class ProcessExecutor:
         logs: LogStore,
         config: ExecutionConfig,
         api_url: str,
-        progress_tokens: ProgressTokens,
+        progress_tokens: TokenIssuer,
         allowed_working_dirs: Sequence[Path] = (),
         on_supervision_lost: Callable[[JobAttempt], None] | None = None,
+        on_change: Callable[[], None] = lambda: None,
+        gpu_environment: Callable[[Sequence[str]], Mapping[str, str]] = cuda_environment,
+        ca_file: Path | None = None,
         metrics: RuntimeMetrics | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
@@ -61,6 +71,11 @@ class ProcessExecutor:
         self._progress_tokens = progress_tokens
         self._allowed_working_dirs = allowed_working_dirs
         self._on_supervision_lost = on_supervision_lost
+        self._on_change = on_change
+        """Called after an attempt's process has started or its end was recorded."""
+        self._gpu_environment = gpu_environment
+        self._ca_file = ca_file
+        """Certificates that programs need to reach ``api_url``, if not the system's."""
         self._metrics = metrics or RuntimeMetrics()
         self._clock = clock
         self._lock = threading.Lock()
@@ -135,6 +150,11 @@ class ProcessExecutor:
             request.close()
 
     def _execute(self, job: Job, attempt: JobAttempt, request: StopRequest) -> None:
+        problem: Exception | None = None
+        try:
+            gpu_environment = dict(self._gpu_environment(attempt.gpu_uuids))
+        except Exception as exc:  # It can come from a plugin, which may do anything.
+            problem, gpu_environment = exc, {}
         environment = build_environment(
             job,
             attempt,
@@ -142,6 +162,8 @@ class ProcessExecutor:
             also_inherit=self._config.inherited_environment,
             progress_url=f"{self._api_url}/jobs/{job.id}/progress",
             progress_token=self._progress_tokens.issue(attempt.id),
+            gpu_environment=gpu_environment,
+            ca_file=self._ca_file,
         )
         directory = f"{job.id}/{attempt.attempt_number}"
         paths = {stream: f"{directory}/{stream.value}" for stream in LogStream}
@@ -171,6 +193,8 @@ class ProcessExecutor:
 
         writers: dict[LogStream, LogWriter] = {}
         try:
+            if problem is not None:
+                raise ValueError(f"the GPU backend cannot select its GPUs: {problem}")
             for stream, path in paths.items():
                 writers[stream] = self._logs.create(path)
             process = ManagedProcess(
@@ -265,9 +289,10 @@ class ProcessExecutor:
             "job.started",
             job_id=job.id,
             attempt_id=attempt.id,
-            gpu_uuid=attempt.gpu_uuid,
+            gpu_uuids=attempt.gpu_uuids,
             pid=process.pid,
         )
+        self._on_change()
 
     def _conclude(
         self,
@@ -299,11 +324,12 @@ class ProcessExecutor:
             "attempt.finished",
             job_id=job.id,
             attempt_id=attempt.id,
-            gpu_uuid=attempt.gpu_uuid,
+            gpu_uuids=attempt.gpu_uuids,
             status=final.status.value,
             exit_code=outcome.exit_code,
             termination_reason=final.termination_reason,
         )
+        self._on_change()
 
     def _persist[T](self, operation: Callable[[UnitOfWork], T]) -> T:
         """Run a transaction, retrying for as long as the database is failing.

@@ -22,15 +22,21 @@ def client(components: Components, provider: FakeHardwareProvider) -> TestClient
 
 
 def test_empty(client: TestClient) -> None:
-    empty = {"assigned": [], "waiting": [], "waiting_total": 0, "retrying": []}
-    assert client.get(QUEUE).json() == empty
+    assert client.get(QUEUE).json() == {
+        "assigned": [],
+        "waiting": [],
+        "waiting_total": 0,
+        "retrying": [],
+        "paused": [],
+        "hold": None,
+    }
 
 
 def test_order_and_reasons(client: TestClient, components: Components, clock: Any) -> None:
     holder = submit(client, name="holder", resources={"vram_gb": 20})
     with components.database.write() as uow:
         JobLifecycle(uow, now=clock.utc()).schedule(
-            holder, expected=JobStatus.QUEUED, gpu_uuid="GPU-a"
+            holder, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"]
         )
     old = submit(client, name="old", priority="low", resources={"vram_gb": 8})
     clock.advance(600)
@@ -88,7 +94,7 @@ def test_jobs_between_attempts(client: TestClient, components: Components, clock
     job_id = submit(client, execution={"retries": 1})
     with components.database.write() as uow:
         lifecycle = JobLifecycle(uow, now=clock.utc())
-        lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a")
+        lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"])
         lifecycle.conclude(
             job_id,
             target=JobStatus.FAILED,

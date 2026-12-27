@@ -8,8 +8,9 @@ const PAGE = 50;
 
 const GROUPS: Record<string, { label: string; statuses: JobStatus[] }> = {
   all: { label: "All", statuses: [] },
-  running: { label: "Running", statuses: ["SCHEDULED", "STARTING", "RUNNING", "CANCELLING"] },
+  running: { label: "Running", statuses: ["SCHEDULED", "STARTING", "RUNNING", "PAUSING", "CANCELLING"] },
   waiting: { label: "Waiting", statuses: ["QUEUED", "WAITING", "RETRY_WAIT"] },
+  paused: { label: "Paused", statuses: ["PAUSED"] },
   completed: { label: "Completed", statuses: ["COMPLETED"] },
   unsuccessful: { label: "Unsuccessful", statuses: ["FAILED", "TIMED_OUT", "INTERRUPTED"] },
   cancelled: { label: "Cancelled", statuses: ["CANCELLED"] },
@@ -98,6 +99,7 @@ function Row({ job, now }: { job: JobSummary; now: number }) {
     <tr>
       <td>
         <a href={jobLink(job.id)}>{jobTitle(job)}</a>
+        {job.group && <span className="quiet"> {job.group}</span>}
         {job.error_message && <span className="quiet reason">{job.error_message}</span>}
       </td>
       <td>

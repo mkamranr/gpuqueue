@@ -1,6 +1,6 @@
 """GPUQueue: a local-first GPU workload scheduler."""
 
-__version__ = "0.3.0"
+__version__ = "1.0.0rc1"
 
 from gpuqueue.sdk import GPUQueue
 

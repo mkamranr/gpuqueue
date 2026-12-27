@@ -73,13 +73,13 @@ def decide(
 
 
 def codes(decision: Decision) -> list[RejectionCode]:
-    assert decision.gpu_uuid is None
+    assert decision.gpu_uuids == ()
     return [item.code for item in decision.rejections]
 
 
 def fits(mb: int, **options: Any) -> bool:
     free = options.pop("free", 24576)
-    return decide(mb, gpu(free=free), **options).gpu_uuid is not None
+    return decide(mb, gpu(free=free), **options).gpu_uuids != ()
 
 
 class TestMemory:
@@ -149,7 +149,7 @@ class TestUnboundedJobs:
         assert decide(None, gpu()).reason is BlockReason.UNBOUNDED_JOBS_DISABLED
 
     def test_needs_an_unreserved_gpu_with_enough_free_memory(self) -> None:
-        assert decide(None, gpu(free=8192 + 1536), config=self.allowed).gpu_uuid == "GPU-a"
+        assert decide(None, gpu(free=8192 + 1536), config=self.allowed).gpu_uuids == ("GPU-a",)
         assert codes(decide(None, gpu(free=8192 + 1535), config=self.allowed)) == [
             RejectionCode.INSUFFICIENT_MEMORY
         ]
@@ -161,7 +161,7 @@ class TestUnboundedJobs:
 class TestTelemetry:
     def test_stale_telemetry_prevents_admission(self) -> None:
         decision = decide(1, gpu(), freshness=Freshness.STALE)
-        assert decision.gpu_uuid is None
+        assert decision.gpu_uuids == ()
         assert decision.reason is BlockReason.TELEMETRY_STALE
 
     @pytest.mark.parametrize(
@@ -182,7 +182,7 @@ class TestTelemetry:
         decision = ResourceManager(GPUConfig()).decide(
             ResourceRequest(vram_gb=1), telemetry=state, enabled={}, held=[]
         )
-        assert (decision.gpu_uuid, decision.reason) == (None, reason)
+        assert (decision.gpu_uuids, decision.reason) == ((), reason)
 
     def test_unknown_free_memory_is_not_zero_or_plenty(self) -> None:
         unreadable = DeviceSnapshot(gpu().device, None, "lost")
@@ -204,7 +204,7 @@ class TestSelection:
         ],
     )
     def test_selectors(self, selector: Any, chosen: str) -> None:
-        assert decide(1, self.a, self.b, gpu=selector).gpu_uuid == chosen
+        assert decide(1, self.a, self.b, gpu=selector).gpu_uuids == (chosen,)
 
     def test_missing_devices_are_named(self) -> None:
         decision = decide(1, self.a, gpu=(3, "GPU-x"))
@@ -214,20 +214,20 @@ class TestSelection:
         ]
 
     def test_disabled_gpu_is_skipped(self) -> None:
-        assert decide(1, self.a, self.b, disabled=("GPU-a",)).gpu_uuid == "GPU-b"
+        assert decide(1, self.a, self.b, disabled=("GPU-a",)).gpu_uuids == ("GPU-b",)
         assert codes(decide(1, self.a, disabled=("GPU-a",))) == [RejectionCode.DISABLED]
 
     def test_prefers_unshared_then_tightest_then_least_busy_then_index(self) -> None:
         big, small = gpu("GPU-big", 0, free=48000, total=48000), gpu("GPU-small", 1)
-        assert decide(1000, big, small).gpu_uuid == "GPU-small"
+        assert decide(1000, big, small).gpu_uuids == ("GPU-small",)
         shared = (held(1000, activated=BEFORE, uuid="GPU-small"),)
-        assert decide(1000, big, small, reservations=shared).gpu_uuid == "GPU-big"
+        assert decide(1000, big, small, reservations=shared).gpu_uuids == ("GPU-big",)
 
         busy, idle = gpu("GPU-1", 0, utilization=90), gpu("GPU-2", 1, utilization=5)
-        assert decide(1000, busy, idle).gpu_uuid == "GPU-2"
+        assert decide(1000, busy, idle).gpu_uuids == ("GPU-2",)
         unknown = gpu("GPU-0", 0, utilization=None)
-        assert decide(1000, unknown, idle).gpu_uuid == "GPU-2"
-        assert decide(1000, self.b, self.a).gpu_uuid == "GPU-a"
+        assert decide(1000, unknown, idle).gpu_uuids == ("GPU-2",)
+        assert decide(1000, self.b, self.a).gpu_uuids == ("GPU-a",)
 
 
 def test_signature_ignores_changing_figures() -> None:

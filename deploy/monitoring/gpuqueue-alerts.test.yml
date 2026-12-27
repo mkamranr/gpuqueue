@@ -1,0 +1,123 @@
+# promtool test rules gpuqueue-alerts.test.yml
+rule_files: [gpuqueue-alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: Everything is well
+    interval: 1m
+    input_series:
+      - {series: 'up{job="gpuqueue", instance="a"}', values: "1x120"}
+      - {series: 'gpuqueue_scheduler_last_success_age_seconds{instance="a"}', values: "0.2x120"}
+      - {series: 'gpuqueue_gpu_up{instance="a", gpu="GPU-1"}', values: "1x120"}
+      - {series: 'gpuqueue_gpu_info{instance="a", gpu="GPU-1", worker="local"}', values: "1x120"}
+      - {series: 'gpuqueue_worker_up{instance="a", worker="box"}', values: "1x120"}
+      - {series: 'gpuqueue_worker_enabled{instance="a", worker="box"}', values: "1x120"}
+      - {series: 'gpuqueue_oldest_waiting_job_age_seconds{instance="a"}', values: "0+60x120"}
+      - {series: 'gpuqueue_finished_attempts_total{instance="a", status="COMPLETED"}', values: "0+1x120"}
+      - {series: 'gpuqueue_finished_attempts_total{instance="a", status="FAILED"}', values: "0+0.2x120"}
+      - {series: 'gpuqueue_notifications_total{instance="a", notifier="n", result="dropped"}', values: "3x120"}
+      - {series: 'gpuqueue_disk_free_bytes{instance="a", used_for="logs"}', values: "9e9x120"}
+      - {series: 'gpuqueue_http_requests_total{instance="a", status="200"}', values: "0+600x120"}
+      - {series: 'gpuqueue_http_requests_total{instance="a", status="500"}', values: "0+1x120"}
+    alert_rule_test:
+      - {eval_time: 2h, alertname: GPUQueueDown}
+      - {eval_time: 2h, alertname: GPUQueueSchedulerStuck}
+      - {eval_time: 2h, alertname: GPUQueueGPUUnreadable}
+      - {eval_time: 2h, alertname: GPUQueueWorkerDisconnected}
+      - {eval_time: 2h, alertname: GPUQueueJobsWaitLong}
+      - {eval_time: 2h, alertname: GPUQueueManyFailures}
+      - {eval_time: 2h, alertname: GPUQueueNotificationsLost}
+      - {eval_time: 2h, alertname: GPUQueueDiskAlmostFull}
+      - {eval_time: 2h, alertname: GPUQueueServerErrors}
+
+  - name: Everything goes wrong
+    interval: 1m
+    input_series:
+      - {series: 'up{job="gpuqueue", instance="a"}', values: "0x120"}
+      - {series: 'up{job="other", instance="b"}', values: "0x120"}
+      - {series: 'gpuqueue_scheduler_last_success_age_seconds{instance="a"}', values: "0+60x120"}
+      - {series: 'gpuqueue_gpu_up{instance="a", gpu="GPU-1"}', values: "0x120"}
+      - {series: 'gpuqueue_gpu_info{instance="a", gpu="GPU-1", worker="local"}', values: "1x120"}
+      # Its worker is not connected, which is one problem and not two.
+      - {series: 'gpuqueue_gpu_up{instance="a", gpu="GPU-2"}', values: "0x120"}
+      - {series: 'gpuqueue_gpu_info{instance="a", gpu="GPU-2", worker="box"}', values: "1x120"}
+      - {series: 'gpuqueue_worker_up{instance="a", worker="box"}', values: "0x120"}
+      - {series: 'gpuqueue_worker_enabled{instance="a", worker="box"}', values: "1x120"}
+      # Turned off on purpose.
+      - {series: 'gpuqueue_worker_up{instance="a", worker="old"}', values: "0x120"}
+      - {series: 'gpuqueue_worker_enabled{instance="a", worker="old"}', values: "0x120"}
+      - {series: 'gpuqueue_oldest_waiting_job_age_seconds{instance="a"}', values: "28800x120"}
+      - {series: 'gpuqueue_finished_attempts_total{instance="a", status="COMPLETED"}', values: "0+0.1x120"}
+      - {series: 'gpuqueue_finished_attempts_total{instance="a", status="FAILED"}', values: "0+0.1x120"}
+      - {series: 'gpuqueue_finished_attempts_total{instance="a", status="TIMED_OUT"}', values: "0+0.1x120"}
+      - {series: 'gpuqueue_notifications_total{instance="a", notifier="n", result="dropped"}', values: "0x100 1x19"}
+      - {series: 'gpuqueue_disk_free_bytes{instance="a", used_for="logs"}', values: "1073741824x120"}
+      - {series: 'gpuqueue_http_requests_total{instance="a", status="500"}', values: "0+6x120"}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GPUQueueDown
+      - eval_time: 2h
+        alertname: GPUQueueDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: gpuqueue, instance: a}
+            exp_annotations:
+              summary: The GPUQueue daemon at a does not answer.
+              description: No jobs start. Check the service and its log. A wrong key also causes this.
+      - eval_time: 2h
+        alertname: GPUQueueSchedulerStuck
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: a}
+            exp_annotations:
+              summary: The scheduler of a has not completed a cycle for 2h 0m 0s.
+              description: No jobs start. The daemon's log says what fails.
+      - eval_time: 2h
+        alertname: GPUQueueGPUUnreadable
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, gpu: GPU-1}
+            exp_annotations:
+              summary: a has no current telemetry of the GPU GPU-1.
+              description: No jobs start on it. If it was removed for good, turn it off with gpuqueue gpu disable, and silence this.
+      - eval_time: 2h
+        alertname: GPUQueueWorkerDisconnected
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, worker: box}
+            exp_annotations:
+              summary: The worker box is not connected to a.
+              description: Its jobs may still be running, and keep their reservations. No new ones start there.
+      - eval_time: 2h
+        alertname: GPUQueueJobsWaitLong
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a}
+            exp_annotations:
+              summary: A job has waited for 8h 0m 0s at a.
+              description: The command gpuqueue queue shows which job, and why it waits.
+      - eval_time: 2h
+        alertname: GPUQueueManyFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a}
+            exp_annotations:
+              summary: More than half of the jobs that ended in the last hour at a failed.
+              description: Often one cause, such as a full disk, a broken driver, or a missing model.
+      - eval_time: 1h
+        alertname: GPUQueueNotificationsLost
+      - eval_time: 2h
+        alertname: GPUQueueNotificationsLost
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, notifier: n, result: dropped}
+            exp_annotations:
+              summary: The notifier n of a gave up on events.
+              description: The receiver refused them, or was not reachable for too long. The daemon's log says which.
+      - eval_time: 2h
+        alertname: GPUQueueDiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a, used_for: logs}
+            exp_annotations:
+              summary: Only 1GiB are free for the logs of a.
+              description: Without space, the daemon cannot record anything, and no jobs start.
+      - eval_time: 2h
+        alertname: GPUQueueServerErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: a}
+            exp_annotations:
+              summary: a answers requests with errors of its own.
+              description: The daemon's log has the errors, with the ID of each request.

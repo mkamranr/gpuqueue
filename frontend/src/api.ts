@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { IdentityResponse } from "./types";
 
 const STORAGE_KEY = "gpuqueue.api_key";
 
@@ -51,11 +52,26 @@ export async function request<T>(
 
 export interface Session {
   key: string | null;
+  identity: IdentityResponse;
   /** Called when the daemon no longer accepts the key. */
   onRejected: () => void;
 }
 
-export const SessionContext = createContext<Session>({ key: null, onRejected: () => {} });
+export const SessionContext = createContext<Session>({
+  key: null,
+  identity: { name: "", role: "viewer" },
+  onRejected: () => {},
+});
+
+/** What the key allows. The daemon checks this too; here it only decides which buttons to show. */
+export function useRights(): { admin: boolean; job: (submittedBy: string | null) => boolean } {
+  const { name, role } = useContext(SessionContext).identity;
+  const admin = role === "admin";
+  return {
+    admin,
+    job: (submittedBy) => admin || (role === "submitter" && submittedBy === name),
+  };
+}
 
 export interface Polled<T> {
   /** The latest answer. It is kept when a later request fails. */

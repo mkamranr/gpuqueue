@@ -41,7 +41,7 @@ def add_gpu(uow: UnitOfWork, now: datetime, uuid: str = GPU, index: int = 0) -> 
 
 
 def add_attempt(uow: UnitOfWork, now: datetime, gpu_uuid: str = GPU) -> str:
-    return uow.attempts.create(uow.jobs.create(spec(), now=now).id, gpu_uuid=gpu_uuid).id
+    return uow.attempts.create(uow.jobs.create(spec(), now=now).id, gpu_uuids=[gpu_uuid]).id
 
 
 def reserve(
@@ -223,9 +223,9 @@ class TestAttempts:
     def test_numbering_and_history(self, database: Database, now: datetime) -> None:
         with database.write() as uow:
             job_id = uow.jobs.create(spec(), now=now).id
-            first = uow.attempts.create(job_id, gpu_uuid=GPU)
+            first = uow.attempts.create(job_id, gpu_uuids=[GPU])
             with pytest.raises(ConflictError, match="in progress"):
-                uow.attempts.create(job_id, gpu_uuid=GPU)
+                uow.attempts.create(job_id, gpu_uuids=[GPU])
 
             uow.attempts.transition(
                 first.id,
@@ -249,7 +249,7 @@ class TestAttempts:
                 exit_code=1,
                 error_message="crashed",
             )
-            second = uow.attempts.create(job_id, gpu_uuid=OTHER_GPU)
+            second = uow.attempts.create(job_id, gpu_uuids=[OTHER_GPU])
 
             assert (first.attempt_number, second.attempt_number) == (1, 2)
             assert (failed.exit_code, failed.finished_at) == (1, now)
@@ -279,7 +279,7 @@ class TestAttempts:
 
     def test_unknown_job(self, database: Database) -> None:
         with database.write() as uow, pytest.raises(NotFoundError):
-            uow.attempts.create("missing", gpu_uuid=None)
+            uow.attempts.create("missing", gpu_uuids=[])
 
 
 class TestGPUs:
@@ -329,7 +329,7 @@ class TestReservations:
             )
             assert released.released_at == later
             assert uow.reservations.list_held() == []
-            assert uow.reservations.get_held_for_attempt(attempt_id) is None
+            assert uow.reservations.list_held_for_attempt(attempt_id) == []
             assert uow.reservations.get(reservation.id) == released
 
     def test_unknown_memory_stays_unknown(self, database: Database, now: datetime) -> None:

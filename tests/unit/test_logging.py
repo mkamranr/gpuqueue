@@ -62,10 +62,22 @@ def test_sensitive_fields_are_redacted_at_any_depth(stream: io.StringIO) -> None
     assert record["nested"] == {"items": [{"Progress_Token": REDACTED, "kept": 1}]}
 
 
-def test_routine_alembic_records_are_dropped(stream: io.StringIO) -> None:
-    logging.getLogger("alembic.runtime.migration").info("Context impl SQLiteImpl.")
-    logging.getLogger("alembic.runtime.migration").warning("kept")
+@pytest.mark.parametrize("name", ["alembic.runtime.migration", "httpx"])
+def test_routine_records_are_dropped(stream: io.StringIO, name: str) -> None:
+    logging.getLogger(name).info("Context impl SQLiteImpl.")
+    logging.getLogger(name).warning("kept")
     assert [record["event"] for record in records(stream)] == ["kept"]
+
+
+def test_requests_of_workers_are_only_logged_if_refused(stream: io.StringIO) -> None:
+    log = logging.getLogger("uvicorn.access")
+    for path, status in (("worker/sync", 200), ("worker/sync", 401), ("workers", 200)):
+        log.info('%s - "%s %s HTTP/%s" %d', "h:1", "POST", f"/api/v1/{path}", "1.1", status)
+    events = [record["event"] for record in records(stream)]
+    assert [event.split("/api/v1/")[1] for event in events] == [
+        'worker/sync HTTP/1.1" 401',
+        'workers HTTP/1.1" 200',
+    ]
 
 
 def test_level_filters_and_exceptions_are_rendered(stream: io.StringIO) -> None:

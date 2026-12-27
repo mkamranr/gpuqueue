@@ -7,7 +7,7 @@ from gpuqueue.api.schemas.gpus import GPUResponse
 from gpuqueue.config import GPUConfig
 from gpuqueue.core import GPUManager
 from gpuqueue.database import Database
-from gpuqueue.exceptions import DatabaseError
+from gpuqueue.exceptions import ConfigurationError, DatabaseError
 from gpuqueue.hardware import create_provider
 from gpuqueue.hardware.discovery import DeviceRegistry
 from gpuqueue.hardware.fake import FakeHardwareProvider
@@ -23,8 +23,8 @@ def response(database: Database, telemetry: TelemetryCollector, uuid: str) -> di
 
 def test_configuration_cannot_select_the_fake_provider() -> None:
     assert isinstance(create_provider(GPUConfig()), NvidiaNVMLProvider)
-    with pytest.raises(ValueError, match="backend"):
-        GPUConfig.model_validate({"backend": "fake"})
+    with pytest.raises(ConfigurationError, match="there is no 'fake'"):
+        create_provider(GPUConfig(backend="fake"))
 
 
 def test_freshness_expires(
@@ -208,3 +208,28 @@ def test_readers_are_not_blocked_by_a_hung_driver(database: Database) -> None:
     release.set()
     collector.stop()
     assert provider.closed
+
+
+def test_whatever_a_backend_does_is_reported(
+    telemetry: TelemetryCollector,
+    provider: FakeHardwareProvider,
+    database: Database,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A backend can be a plugin."""
+    provider.add_gpu("GPU-a")
+    for bad in ("0", "GPU-", "GPU-a b", "GPU-" + "x" * 93):
+        provider.add_gpu(bad)
+    snapshot = telemetry.collect_once()
+    assert [item.device.uuid for item in snapshot.devices] == ["GPU-a"]
+    assert len(snapshot.problems) == 4
+    assert "invalid UUID '0'" in snapshot.problems[0]
+    assert [detail.device.uuid for detail in GPUManager(database).list()] == ["GPU-a"]
+
+    def crash() -> None:
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(provider, "discover", crash)
+    snapshot = telemetry.collect_once()
+    assert snapshot.devices == ()
+    assert snapshot.backend_error == "The GPU backend failed unexpectedly: RuntimeError: bug"

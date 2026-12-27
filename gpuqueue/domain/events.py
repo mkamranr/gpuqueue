@@ -14,6 +14,9 @@ class EventType(StrEnum):
     JOB_STARTING = "job.starting"
     JOB_STARTED = "job.started"
     JOB_PROGRESS_UPDATED = "job.progress_updated"
+    JOB_PAUSE_REQUESTED = "job.pause_requested"
+    JOB_PAUSE_WITHDRAWN = "job.pause_withdrawn"
+    JOB_PAUSED = "job.paused"
     JOB_CANCELLATION_REQUESTED = "job.cancellation_requested"
     JOB_CANCELLED = "job.cancelled"
     JOB_COMPLETED = "job.completed"
@@ -25,6 +28,7 @@ class EventType(StrEnum):
     RESOURCE_RELEASED = "resource.released"
     SCHEDULER_NO_ELIGIBLE_GPU = "scheduler.no_eligible_gpu"
     SCHEDULER_JOB_BYPASSED = "scheduler.job_bypassed"
+    SCHEDULER_GPUS_KEPT_FREE = "scheduler.gpus_kept_free"
 
 
 @dataclass(frozen=True, slots=True)

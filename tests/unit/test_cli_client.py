@@ -237,7 +237,7 @@ class TestExitCodes:
         body = {
             "status": "error",
             "version": "1",
-            "components": {"database": bad, "gpu_backend": bad},
+            "components": {"database": bad, "gpu_backend": bad, "scheduler": bad},
         }
         daemon.answer = lambda _: httpx.Response(503, json=body)
         result = run("status")
@@ -289,3 +289,66 @@ class TestLogs:
 
 def test_text_cannot_control_the_terminal() -> None:
     assert support.cell("a\x1b[2J\nb\u202eé") == r"a\x1b[2J\nb\u202eé"
+
+
+WORKER = {
+    "name": "box",
+    "status": "online",
+    "enabled": True,
+    "detail": None,
+    "gpu_count": 2,
+    "active_attempts": 1,
+    "created_at": TIME,
+    "last_seen_at": TIME,
+    "gpu_driver_version": "580.1",
+    "capabilities": {
+        "version": "0.5.0",
+        "hostname": "box.lan",
+        "platform": "Linux",
+        "python_version": "3.12",
+        "cpu_count": 8,
+        "memory_mb": 65536,
+    },
+}
+
+
+class TestWorkers:
+    def test_submit_to_a_worker(self, daemon: Daemon) -> None:
+        run("submit", "--vram", "1", "--worker", "box", "--", "true")
+        assert daemon.job["resources"]["worker"] == "box"
+        daemon.requests.clear()
+        # Daemons from before 0.5 do not know the field.
+        run("submit", "--vram", "1", "--", "true")
+        assert "worker" not in daemon.job["resources"]
+
+    def test_the_token_is_alone_on_stdout(self, daemon: Daemon) -> None:
+        daemon.answer = lambda _: httpx.Response(201, json={"worker": WORKER, "token": "gqw_x"})
+        result = run("worker", "add", "box")
+        assert result.stdout == "gqw_x\n"
+        assert "shown only once" in result.stderr
+        assert json.loads(daemon.requests[0].content) == {"name": "box"}
+
+    def test_list_and_inspect(self, daemon: Daemon) -> None:
+        daemon.answer = lambda _: httpx.Response(200, json={"items": [WORKER]})
+        assert "box.lan" in run("worker", "list").stdout
+        daemon.answer = lambda _: httpx.Response(200, json=WORKER | {"enabled": False})
+        text = run("worker", "inspect", "box").stdout
+        assert "online, disabled" in text
+        assert "64 GB" in text
+
+    def test_remove(self, daemon: Daemon) -> None:
+        daemon.answer = lambda _: httpx.Response(204)
+        assert run("worker", "remove", "box").exit_code == 0
+        assert run("worker", "remove", "box", "--force").exit_code == 0
+        assert [item.url.params["force"] for item in daemon.requests] == ["false", "true"]
+        assert {item.method for item in daemon.requests} == {"DELETE"}
+
+    def test_join_refuses_to_send_a_token_in_the_open(self) -> None:
+        result = run("worker", "join", "http://10.0.0.5:8787", stdin="gqw_x\n")
+        assert result.exit_code == 3
+        assert "not encrypted" in result.stderr
+
+    def test_run_needs_join_first(self) -> None:
+        result = run("worker", "run")
+        assert result.exit_code == 3
+        assert "not a worker yet" in result.stderr

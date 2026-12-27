@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     ValidationError,
     field_validator,
     model_validator,
@@ -30,10 +31,13 @@ from gpuqueue.constants import (
     DEFAULT_HOST,
     DEFAULT_LOG_DIRECTORY,
     DEFAULT_PORT,
+    DEFAULT_WORKER_CREDENTIALS_FILE,
+    DEFAULT_WORKER_STATE_DIRECTORY,
     ENV_CONFIG_PATH,
     ENV_NESTED_DELIMITER,
     ENV_PREFIX,
 )
+from gpuqueue.domain.events import EventType
 from gpuqueue.exceptions import ConfigurationError
 
 
@@ -108,15 +112,35 @@ class DatabaseConfig(_Section):
         return Path(database)
 
 
+class QuotaConfig(_Section):
+    """What the jobs of one group may hold at the same time."""
+
+    max_jobs: int | None = Field(default=None, gt=0)
+    max_gpus: int | None = Field(default=None, gt=0)
+    """Counted per job: two jobs that share a GPU count as two."""
+    max_vram_gb: float | None = Field(default=None, gt=0)
+
+
 class SchedulerConfig(_Section):
     interval_ms: int = Field(default=500, gt=0)
     aging_enabled: bool = True
     aging_interval_seconds: float = Field(default=300, gt=0)
     max_aging_bonus: float = Field(default=3, ge=0)
+    policy: Literal["backfill", "reserve", "strict"] = "backfill"
+    reserve_after_seconds: float = Field(default=600, ge=0)
+    quotas: dict[str, QuotaConfig] = Field(default_factory=dict)
+    """By group. ``*`` applies to each group that is not listed, and to jobs without one."""
+    default_worker: Literal["local", "any"] | None = None
+    """Where jobs run that do not say. By default here, or anywhere if ``gpu.backend`` is none."""
+    worker_timeout_seconds: float = Field(default=15, gt=0)
+    """How long a worker may be silent before it counts as offline."""
 
 
 class GPUConfig(_Section):
-    backend: Literal["nvidia"] = "nvidia"
+    backend: str = Field(default="nvidia", min_length=1)
+    """``nvidia``, ``none``, or the name of a plugin."""
+    options: dict[str, Any] = Field(default_factory=dict)
+    """For a plugin."""
     telemetry_interval_seconds: float = Field(default=2, gt=0)
     safety_margin_gb: float = Field(default=1.5, ge=0)
     allow_unbounded_jobs: bool = False
@@ -155,6 +179,41 @@ class SecurityConfig(_Section):
     allowed_working_dirs: tuple[ExpandedPath, ...] = ()
 
 
+class WorkerConfig(_Section):
+    """For ``gpuqueue worker run``. A daemon ignores it."""
+
+    credentials_file: ExpandedPath = DEFAULT_WORKER_CREDENTIALS_FILE
+    state_directory: ExpandedPath = DEFAULT_WORKER_STATE_DIRECTORY
+    ca_file: ExpandedPath | None = None
+    """Certificates to trust instead of the system's, for a daemon behind a private one."""
+    allow_plain_http: bool = False
+    """Whether to connect without TLS to another machine. Only sensible inside a VPN."""
+
+
+class NotifierConfig(_Section):
+    """Something to be told about events of jobs."""
+
+    type: str = Field(min_length=1)
+    """``webhook``, or the name of a plugin."""
+    events: tuple[EventType, ...] = Field(
+        default=(
+            EventType.JOB_COMPLETED,
+            EventType.JOB_FAILED,
+            EventType.JOB_TIMED_OUT,
+            EventType.JOB_INTERRUPTED,
+            EventType.JOB_CANCELLED,
+        ),
+        min_length=1,
+    )
+    max_age_hours: float = Field(default=24, gt=0)
+    """Events that could not be passed on for this long are dropped."""
+    options: dict[str, Any] = Field(default_factory=dict)
+    """Depend on the type."""
+
+
+NotifierName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
+
+
 class LoggingConfig(_Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     format: Literal["json", "console"] = "json"
@@ -170,7 +229,14 @@ class Settings(_Section):
     gpu: GPUConfig = Field(default_factory=GPUConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
+    worker: WorkerConfig = Field(default_factory=WorkerConfig)
+    notifications: dict[NotifierName, NotifierConfig] = Field(default_factory=dict)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+
+    @property
+    def default_worker(self) -> str:
+        """What a job that does not name a machine gets."""
+        return self.scheduler.default_worker or ("any" if self.gpu.backend == "none" else "local")
 
     @model_validator(mode="after")
     def _guard_remote_access(self) -> Self:

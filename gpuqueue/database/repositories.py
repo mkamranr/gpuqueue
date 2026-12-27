@@ -12,9 +12,9 @@ import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, Integer, delete, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from gpuqueue.constants import (
@@ -24,6 +24,8 @@ from gpuqueue.constants import (
 )
 from gpuqueue.database.base import Base
 from gpuqueue.database.models import (
+    ApiKeyRow,
+    AuditRow,
     GPUDeviceRow,
     JobAttemptRow,
     JobEventRow,
@@ -31,9 +33,12 @@ from gpuqueue.database.models import (
     JobRow,
     ResourceReservationRow,
     SystemSettingRow,
+    WorkerRow,
 )
 from gpuqueue.domain import (
+    ApiKey,
     AttemptStatus,
+    AuditRecord,
     EventType,
     ExecutionPolicy,
     GPUDevice,
@@ -48,6 +53,9 @@ from gpuqueue.domain import (
     Reservation,
     ReservationStatus,
     ResourceRequest,
+    Role,
+    Worker,
+    WorkerCapabilities,
 )
 from gpuqueue.domain.enums import (
     ensure_attempt_transition,
@@ -78,10 +86,21 @@ class RunRecord:
     """When an attempt ran, for statistics."""
 
     attempt_number: int
-    gpu_uuid: str | None
+    gpu_uuids: tuple[str, ...]
     submitted_at: datetime
     started_at: datetime
     finished_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredEvent:
+    """An event together with what it is about, as that is now."""
+
+    position: int
+    """Among the events of all jobs."""
+    event: JobEvent
+    job: Job
+    attempt: JobAttempt | None
 
 
 class UnitOfWork:
@@ -95,6 +114,9 @@ class UnitOfWork:
         self.events = EventRepository(session)
         self.logs = LogRepository(session)
         self.settings = SettingsRepository(session)
+        self.workers = WorkerRepository(session)
+        self.keys = KeyRepository(session)
+        self.audit = AuditRepository(session)
 
 
 class _Repository:
@@ -122,11 +144,14 @@ class JobRepository(_Repository):
         now: datetime,
         idempotency_key: str | None = None,
         request_fingerprint: str | None = None,
+        job_id: str | None = None,
+        submitted_by: str | None = None,
     ) -> Job:
-        """Persist a new job in ``QUEUED``."""
+        """Persist a new job in ``QUEUED``. A worker passes the ID that the job already has."""
         row = JobRow(
-            id=_new_id(),
+            id=job_id or _new_id(),
             name=spec.name,
+            group_name=spec.group,
             status=JobStatus.QUEUED,
             priority=int(spec.priority),
             command_json=list(spec.command),
@@ -137,12 +162,21 @@ class JobRepository(_Repository):
             metadata_json=spec.metadata,
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
+            submitted_by=submitted_by,
             created_at=now,
             updated_at=now,
         )
         self._session.add(row)
         self._session.flush()
         return _to_job(row)
+
+    def delete(self, job_id: str) -> None:
+        """Delete a job and all that refers to it. Only workers do; the daemon keeps history."""
+        row = self._require_for_update(JobRow, "Job", job_id)
+        for model in (JobEventRow, JobLogRow, ResourceReservationRow, JobAttemptRow):
+            self._session.execute(delete(model).where(model.job_id == job_id))
+        self._session.delete(row)
+        self._session.flush()
 
     def get(self, job_id: str) -> Job:
         return _to_job(self._require(JobRow, "Job", job_id))
@@ -157,6 +191,7 @@ class JobRepository(_Repository):
         *,
         statuses: Collection[JobStatus] | None = None,
         priority: JobPriority | None = None,
+        group: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
@@ -169,6 +204,8 @@ class JobRepository(_Repository):
             query = query.where(JobRow.status.in_(statuses))
         if priority is not None:
             query = query.where(JobRow.priority == int(priority))
+        if group is not None:
+            query = query.where(JobRow.group_name == group)
         if created_after is not None:
             query = query.where(JobRow.created_at > created_after)
         if created_before is not None:
@@ -206,6 +243,11 @@ class JobRepository(_Repository):
         )
         return [(status, finished_at) for status, finished_at in rows if finished_at is not None]
 
+    def oldest_submission(self, statuses: Collection[JobStatus]) -> datetime | None:
+        return self._session.scalar(
+            select(func.min(JobRow.created_at)).where(JobRow.status.in_(statuses))
+        )
+
     def count_by_status(self) -> dict[JobStatus, int]:
         rows = self._session.execute(select(JobRow.status, func.count()).group_by(JobRow.status))
         counts = dict.fromkeys(JobStatus, 0)
@@ -241,7 +283,7 @@ class JobRepository(_Repository):
         row.status = target
         row.updated_at = now
         row.retry_at = retry_at
-        if target is JobStatus.RUNNING:
+        if target is JobStatus.RUNNING and expected is not JobStatus.PAUSING:
             row.started_at = now
         if target.is_terminal:
             row.finished_at = now
@@ -277,8 +319,13 @@ class JobRepository(_Repository):
 
 
 class AttemptRepository(_Repository):
-    def create(self, job_id: str, *, gpu_uuid: str | None) -> JobAttempt:
-        """Create the job's next attempt in ``SCHEDULED``."""
+    def create(
+        self, job_id: str, *, gpu_uuids: Sequence[str], attempt_id: str | None = None
+    ) -> JobAttempt:
+        """Create the job's next attempt in ``SCHEDULED``, on the machine that has the GPUs.
+
+        A worker passes the ID that the attempt already has.
+        """
         self._require_for_update(JobRow, "Job", job_id)
         latest = self.latest_for_job(job_id)
         if latest is not None and not latest.status.is_terminal:
@@ -286,12 +333,21 @@ class AttemptRepository(_Repository):
                 f"Job '{job_id}' already has an attempt in progress.",
                 details={"job_id": job_id, "attempt_id": latest.id},
             )
+        # Reserving a GPU checks that it exists.
+        devices = [self._session.get(GPUDeviceRow, uuid) for uuid in gpu_uuids]
+        machines = {device.worker for device in devices if device is not None}
+        if len(machines) > 1:
+            raise ReservationConflictError(
+                "The GPUs of an attempt must be in the same machine.",
+                details={"job_id": job_id, "gpu_uuids": list(gpu_uuids)},
+            )
         row = JobAttemptRow(
-            id=_new_id(),
+            id=attempt_id or _new_id(),
             job_id=job_id,
             attempt_number=1 if latest is None else latest.attempt_number + 1,
             status=AttemptStatus.SCHEDULED,
-            gpu_uuid=gpu_uuid,
+            gpu_uuids_json=[*gpu_uuids],
+            worker=next(iter(machines), None),
         )
         self._session.add(row)
         self._session.flush()
@@ -317,13 +373,14 @@ class AttemptRepository(_Repository):
         )
         return None if row is None else _to_attempt(row)
 
-    def list_in_progress(self) -> Sequence[JobAttempt]:
-        """Return every attempt that has not reached a terminal state."""
-        rows = self._session.scalars(
-            select(JobAttemptRow)
-            .where(JobAttemptRow.status.in_([s for s in AttemptStatus if not s.is_terminal]))
-            .order_by(JobAttemptRow.job_id)
+    def list_in_progress(self, *, worker: str | None = None) -> Sequence[JobAttempt]:
+        """Return every attempt that has not reached a terminal state, or those on one worker."""
+        query = select(JobAttemptRow).where(
+            JobAttemptRow.status.in_([s for s in AttemptStatus if not s.is_terminal])
         )
+        if worker is not None:
+            query = query.where(JobAttemptRow.worker == worker)
+        rows = self._session.scalars(query.order_by(JobAttemptRow.job_id))
         return [_to_attempt(row) for row in rows]
 
     def list_run_since(self, moment: datetime) -> Sequence[RunRecord]:
@@ -331,7 +388,7 @@ class AttemptRepository(_Repository):
         rows = self._session.execute(
             select(
                 JobAttemptRow.attempt_number,
-                JobAttemptRow.gpu_uuid,
+                JobAttemptRow.gpu_uuids_json,
                 JobRow.created_at,
                 JobAttemptRow.started_at,
                 JobAttemptRow.finished_at,
@@ -343,8 +400,8 @@ class AttemptRepository(_Repository):
             )
         )
         return [
-            RunRecord(number, gpu, submitted, started, finished)
-            for number, gpu, submitted, started, finished in rows
+            RunRecord(number, tuple(gpus), submitted, started, finished)
+            for number, gpus, submitted, started, finished in rows
             if started is not None
         ]
 
@@ -415,8 +472,12 @@ class GPURepository(_Repository):
         name: str,
         total_memory_mb: int,
         now: datetime,
+        worker: str | None = None,
     ) -> GPUDevice:
-        """Record an observed device. An operator's ``enabled`` choice is preserved."""
+        """Record an observed device. An operator's ``enabled`` choice is preserved.
+
+        A device can move to another machine, so ``worker`` is where it is now.
+        """
         row = self._session.get(GPUDeviceRow, uuid, with_for_update=True)
         if row is None:
             row = GPUDeviceRow(uuid=uuid, enabled=True)
@@ -425,6 +486,7 @@ class GPURepository(_Repository):
         row.name = name
         row.total_memory_mb = total_memory_mb
         row.last_seen_at = now
+        row.worker = worker
         self._session.flush()
         return _to_gpu(row)
 
@@ -454,7 +516,7 @@ class ReservationRepository(_Repository):
         exclusive: bool,
         now: datetime,
     ) -> Reservation:
-        """Claim a GPU for an attempt, enforcing exclusivity.
+        """Claim one of an attempt's GPUs, enforcing exclusivity.
 
         Memory admission is the scheduler's responsibility. ``reserved_memory_mb=None`` records an
         unknown requirement.
@@ -467,15 +529,15 @@ class ReservationRepository(_Repository):
                 f"Attempt '{attempt_id}' has already finished.",
                 details={"attempt_id": attempt_id},
             )
-        if attempt.gpu_uuid != gpu_uuid:
+        if gpu_uuid not in attempt.gpu_uuids_json:
             raise ReservationConflictError(
                 f"Attempt '{attempt_id}' is not assigned to GPU '{gpu_uuid}'.",
                 details={"attempt_id": attempt_id, "gpu_uuid": gpu_uuid},
             )
-        if self.get_held_for_attempt(attempt_id) is not None:
+        if any(item.gpu_uuid == gpu_uuid for item in self.list_held_for_attempt(attempt_id)):
             raise ReservationConflictError(
-                f"Attempt '{attempt_id}' already holds a reservation.",
-                details={"attempt_id": attempt_id},
+                f"Attempt '{attempt_id}' already holds a reservation for GPU '{gpu_uuid}'.",
+                details={"attempt_id": attempt_id, "gpu_uuid": gpu_uuid},
             )
         held = self.list_held(gpu_uuid=gpu_uuid)
         if held and (exclusive or any(other.exclusive for other in held)):
@@ -487,6 +549,7 @@ class ReservationRepository(_Repository):
             id=_new_id(),
             job_id=attempt.job_id,
             attempt_id=attempt_id,
+            group_name=self._require(JobRow, "Job", attempt.job_id).group_name,
             gpu_uuid=gpu_uuid,
             reserved_memory_mb=reserved_memory_mb,
             exclusive=exclusive,
@@ -500,14 +563,56 @@ class ReservationRepository(_Repository):
     def get(self, reservation_id: str) -> Reservation:
         return _to_reservation(self._require(ResourceReservationRow, "Reservation", reservation_id))
 
-    def get_held_for_attempt(self, attempt_id: str) -> Reservation | None:
-        row = self._session.scalar(
-            select(ResourceReservationRow).where(
+    def list_held_for_attempt(self, attempt_id: str) -> Sequence[Reservation]:
+        rows = self._session.scalars(
+            select(ResourceReservationRow)
+            .where(
                 ResourceReservationRow.attempt_id == attempt_id,
                 ResourceReservationRow.status != ReservationStatus.RELEASED,
             )
+            .order_by(ResourceReservationRow.gpu_uuid)
         )
-        return None if row is None else _to_reservation(row)
+        return [_to_reservation(row) for row in rows]
+
+    def peak_memory_mb(self, attempt_id: str) -> int | None:
+        """Return the most memory measured for an attempt on any one GPU."""
+        return self._session.scalar(
+            select(func.max(ResourceReservationRow.peak_memory_mb)).where(
+                ResourceReservationRow.attempt_id == attempt_id
+            )
+        )
+
+    def record_usage(self, attempt_id: str, gpu_uuid: str, *, used_memory_mb: int) -> None:
+        """Raise the measured peak of a held reservation, if there is one."""
+        row = self._session.scalar(
+            select(ResourceReservationRow).where(
+                ResourceReservationRow.attempt_id == attempt_id,
+                ResourceReservationRow.gpu_uuid == gpu_uuid,
+                ResourceReservationRow.status != ReservationStatus.RELEASED,
+            )
+        )
+        if row is not None:
+            row.peak_memory_mb = max(row.peak_memory_mb or 0, used_memory_mb)
+            self._session.flush()
+
+    def list_peaks(self, *, name: str, group: str | None, limit: int) -> Sequence[int]:
+        """Return the peak per GPU of the latest completed attempts of jobs with this name."""
+        peak = func.max(ResourceReservationRow.peak_memory_mb)
+        rows = self._session.scalars(
+            select(peak)
+            .join(JobAttemptRow, JobAttemptRow.id == ResourceReservationRow.attempt_id)
+            .join(JobRow, JobRow.id == JobAttemptRow.job_id)
+            .where(
+                JobRow.name == name,
+                JobRow.group_name.is_not_distinct_from(group),
+                JobAttemptRow.status == AttemptStatus.COMPLETED,
+            )
+            .group_by(JobAttemptRow.id)
+            .having(peak.is_not(None))
+            .order_by(JobAttemptRow.finished_at.desc())
+            .limit(limit)
+        )
+        return [value for value in rows if value is not None]
 
     def list_held(self, *, gpu_uuid: str | None = None) -> Sequence[Reservation]:
         """Return reservations that still block capacity, including those being released."""
@@ -518,6 +623,13 @@ class ReservationRepository(_Repository):
             query = query.where(ResourceReservationRow.gpu_uuid == gpu_uuid)
         rows = self._session.scalars(
             query.order_by(ResourceReservationRow.created_at, ResourceReservationRow.id)
+        )
+        return [_to_reservation(row) for row in rows]
+
+    def list_for_attempt(self, attempt_id: str) -> Sequence[Reservation]:
+        """Return an attempt's reservations, including released ones."""
+        rows = self._session.scalars(
+            select(ResourceReservationRow).where(ResourceReservationRow.attempt_id == attempt_id)
         )
         return [_to_reservation(row) for row in rows]
 
@@ -545,6 +657,10 @@ class ReservationRepository(_Repository):
             row.released_at = now
         self._session.flush()
         return _to_reservation(row)
+
+
+_POSITION: Final[ColumnElement[int]] = literal_column("job_events.rowid", Integer)
+"""SQLite counts rows as they are stored, across all jobs. Events are never deleted here."""
 
 
 class EventRepository(_Repository):
@@ -587,6 +703,33 @@ class EventRepository(_Repository):
             .limit(1)
         )
         return None if row is None else _to_event(row)
+
+    def last_position(self) -> int:
+        """Return the position of the newest event of all jobs, or 0."""
+        return self._session.scalar(select(func.max(_POSITION)).select_from(JobEventRow)) or 0
+
+    def position_of(self, event_id: str | None) -> int | None:
+        return self._session.scalar(select(_POSITION).where(JobEventRow.id == event_id))
+
+    def id_at(self, position: int) -> str | None:
+        return self._session.scalar(select(JobEventRow.id).where(_POSITION.in_([position])))
+
+    def list_after(
+        self, position: int, *, types: Collection[EventType], limit: int
+    ) -> Sequence[StoredEvent]:
+        """Return events of all jobs in the order in which they were stored, with positions."""
+        rows = self._session.execute(
+            select(_POSITION, JobEventRow, JobRow, JobAttemptRow)
+            .join(JobRow, JobRow.id == JobEventRow.job_id)
+            .outerjoin(JobAttemptRow, JobAttemptRow.id == JobEventRow.attempt_id)
+            .where(position < _POSITION, JobEventRow.event_type.in_(types))
+            .order_by(_POSITION)
+            .limit(limit)
+        )
+        return [
+            StoredEvent(position, _to_event(event), _to_job(job), attempt and _to_attempt(attempt))
+            for position, event, job, attempt in rows
+        ]
 
     def list_for_job(
         self, job_id: str, *, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0
@@ -647,6 +790,162 @@ class LogRepository(_Repository):
         self._session.flush()
 
 
+class WorkerRepository(_Repository):
+    """Workers. One without a token has been removed, and is not returned."""
+
+    def register(self, name: str, *, token_hash: str, now: datetime) -> Worker:
+        """Add a worker. The name of a removed one can be used again."""
+        row = self._session.get(WorkerRow, name, with_for_update=True)
+        if row is not None and row.token_hash is not None:
+            raise ConflictError(f"There already is a worker '{name}'.", details={"name": name})
+        if row is None:
+            row = WorkerRow(name=name)
+            self._session.add(row)
+        row.token_hash = token_hash
+        row.enabled = True
+        row.created_at = now
+        row.last_seen_at = row.machine_id = row.capabilities_json = None
+        self._session.flush()
+        return _to_worker(row)
+
+    def get(self, name: str) -> Worker:
+        return _to_worker(self._active(name))
+
+    def find_by_token_hash(self, token_hash: str) -> Worker | None:
+        row = self._session.scalar(select(WorkerRow).where(WorkerRow.token_hash == token_hash))
+        return None if row is None else _to_worker(row)
+
+    def list(self) -> Sequence[Worker]:
+        rows = self._session.scalars(
+            select(WorkerRow).where(WorkerRow.token_hash.is_not(None)).order_by(WorkerRow.name)
+        )
+        return [_to_worker(row) for row in rows]
+
+    def set_token(self, name: str, *, token_hash: str) -> Worker:
+        row = self._active(name)
+        row.token_hash = token_hash
+        self._session.flush()
+        return _to_worker(row)
+
+    def set_enabled(self, name: str, *, enabled: bool) -> Worker:
+        row = self._active(name)
+        row.enabled = enabled
+        self._session.flush()
+        return _to_worker(row)
+
+    def record_contact(
+        self, name: str, *, machine_id: str, capabilities: WorkerCapabilities, now: datetime
+    ) -> Worker:
+        row = self._active(name)
+        row.machine_id = machine_id
+        row.capabilities_json = capabilities.model_dump(mode="json")
+        row.last_seen_at = now
+        self._session.flush()
+        return _to_worker(row)
+
+    def remove(self, name: str) -> None:
+        """Take away a worker's access. Its row stays, because history refers to it."""
+        self._active(name).token_hash = None
+        self._session.flush()
+
+    def _active(self, name: str) -> WorkerRow:
+        row = self._session.get(WorkerRow, name, with_for_update=True)
+        if row is None or row.token_hash is None:
+            raise NotFoundError("Worker", name)
+        return row
+
+
+class KeyRepository(_Repository):
+    """API keys. A removed one is deleted, so its name can be used again."""
+
+    def add(
+        self, name: str, *, key_hash: str, role: Role, now: datetime, expires_at: datetime | None
+    ) -> ApiKey:
+        if self._session.get(ApiKeyRow, name, with_for_update=True) is not None:
+            raise ConflictError(f"There already is a key '{name}'.", details={"name": name})
+        row = ApiKeyRow(
+            name=name, key_hash=key_hash, role=role, created_at=now, expires_at=expires_at
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _to_key(row)
+
+    def replace(self, name: str, *, key_hash: str, expires_at: datetime | None) -> ApiKey:
+        row = self._require_for_update(ApiKeyRow, "Key", name)
+        row.key_hash = key_hash
+        row.expires_at = expires_at
+        self._session.flush()
+        return _to_key(row)
+
+    def find_by_hash(self, key_hash: str) -> ApiKey | None:
+        row = self._session.scalar(select(ApiKeyRow).where(ApiKeyRow.key_hash == key_hash))
+        return None if row is None else _to_key(row)
+
+    def list(self) -> Sequence[ApiKey]:
+        return [
+            _to_key(row)
+            for row in self._session.scalars(select(ApiKeyRow).order_by(ApiKeyRow.name))
+        ]
+
+    def record_use(self, name: str, *, now: datetime) -> None:
+        row = self._session.get(ApiKeyRow, name, with_for_update=True)
+        if row is not None:  # Else it has just been removed.
+            row.last_used_at = now
+            self._session.flush()
+
+    def remove(self, name: str) -> None:
+        self._session.delete(self._require_for_update(ApiKeyRow, "Key", name))
+        self._session.flush()
+
+
+class AuditRepository(_Repository):
+    """Append-only by construction: there is no update or delete."""
+
+    def append(
+        self,
+        *,
+        actor: str,
+        role: Role,
+        action: str,
+        target: str | None,
+        request_id: str | None,
+        now: datetime,
+    ) -> None:
+        self._session.add(
+            AuditRow(
+                at=now, actor=actor, role=role, action=action, target=target, request_id=request_id
+            )
+        )
+        self._session.flush()
+
+    def list(
+        self,
+        *,
+        actor: str | None = None,
+        action: str | None = None,
+        target: str | None = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        offset: int = 0,
+    ) -> Page[AuditRecord]:
+        """Return changes, newest first."""
+        _check_page(limit, offset)
+        query = select(AuditRow)
+        for column, wanted in (
+            (AuditRow.actor, actor),
+            (AuditRow.action, action),
+            (AuditRow.target, target),
+        ):
+            if wanted is not None:
+                query = query.where(column == wanted)
+        total = self._session.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = self._session.scalars(query.order_by(AuditRow.id.desc()).limit(limit).offset(offset))
+        records = [
+            AuditRecord(row.id, row.at, row.actor, row.role, row.action, row.target, row.request_id)
+            for row in rows
+        ]
+        return Page(records, total, limit, offset)
+
+
 class SettingsRepository(_Repository):
     """Runtime settings owned by the daemon. User configuration lives in the config file."""
 
@@ -692,6 +991,7 @@ def _to_job(row: JobRow) -> Job:
         id=row.id,
         spec=JobSpec(
             name=row.name,
+            group=row.group_name,
             command=tuple(row.command_json),
             working_dir=row.working_dir,
             resources=ResourceRequest.model_validate(row.resource_spec_json),
@@ -711,6 +1011,7 @@ def _to_job(row: JobRow) -> Job:
         started_at=row.started_at,
         finished_at=row.finished_at,
         retry_at=row.retry_at,
+        submitted_by=row.submitted_by,
     )
 
 
@@ -720,7 +1021,7 @@ def _to_attempt(row: JobAttemptRow) -> JobAttempt:
         job_id=row.job_id,
         attempt_number=row.attempt_number,
         status=row.status,
-        gpu_uuid=row.gpu_uuid,
+        gpu_uuids=tuple(row.gpu_uuids_json),
         pid=row.pid,
         pgid=row.pgid,
         process_start_identity=row.process_start_identity,
@@ -729,6 +1030,7 @@ def _to_attempt(row: JobAttemptRow) -> JobAttempt:
         error_message=row.error_message,
         started_at=row.started_at,
         finished_at=row.finished_at,
+        worker=row.worker,
     )
 
 
@@ -740,7 +1042,25 @@ def _to_gpu(row: GPUDeviceRow) -> GPUDevice:
         total_memory_mb=row.total_memory_mb,
         enabled=row.enabled,
         last_seen_at=row.last_seen_at,
+        worker=row.worker,
     )
+
+
+def _to_worker(row: WorkerRow) -> Worker:
+    return Worker(
+        name=row.name,
+        enabled=row.enabled,
+        created_at=row.created_at,
+        last_seen_at=row.last_seen_at,
+        machine_id=row.machine_id,
+        capabilities=None
+        if row.capabilities_json is None
+        else WorkerCapabilities.model_validate(row.capabilities_json),
+    )
+
+
+def _to_key(row: ApiKeyRow) -> ApiKey:
+    return ApiKey(row.name, row.role, row.created_at, row.expires_at, row.last_used_at)
 
 
 def _to_reservation(row: ResourceReservationRow) -> Reservation:
@@ -755,6 +1075,8 @@ def _to_reservation(row: ResourceReservationRow) -> Reservation:
         created_at=row.created_at,
         activated_at=row.activated_at,
         released_at=row.released_at,
+        group=row.group_name,
+        peak_memory_mb=row.peak_memory_mb,
     )
 
 

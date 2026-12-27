@@ -18,13 +18,18 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from gpuqueue.constants import (
+    MAX_GPU_UUID_LENGTH,
+    MAX_GROUP_LENGTH,
     MAX_IDEMPOTENCY_KEY_LENGTH,
     MAX_JOB_NAME_LENGTH,
+    MAX_KEY_NAME_LENGTH,
     MAX_PROGRESS_MESSAGE_LENGTH,
+    MAX_REQUEST_ID_LENGTH,
+    MAX_WORKER_NAME_LENGTH,
 )
 from gpuqueue.database.base import Base, UTCDateTime
+from gpuqueue.domain.access import Role
 from gpuqueue.domain.enums import (
-    TERMINAL_JOB_STATUSES,
     AttemptStatus,
     JobStatus,
     LogStream,
@@ -32,7 +37,7 @@ from gpuqueue.domain.enums import (
 )
 
 _ID = String(36)
-_GPU_UUID = String(96)
+_GPU_UUID = String(MAX_GPU_UUID_LENGTH)
 
 
 def _enum(enum: type[StrEnum]) -> Enum:
@@ -47,7 +52,9 @@ def _enum(enum: type[StrEnum]) -> Enum:
 
 
 _ATTEMPT_IN_PROGRESS = text(
-    "status NOT IN ({})".format(", ".join(f"'{s.value}'" for s in sorted(TERMINAL_JOB_STATUSES)))
+    "status NOT IN ({})".format(
+        ", ".join(f"'{s.value}'" for s in sorted(AttemptStatus) if s.is_terminal)
+    )
 )
 _RESERVATION_HELD = text(f"status != '{ReservationStatus.RELEASED.value}'")
 _EXCLUSIVE_HELD = text(f"exclusive = 1 AND status != '{ReservationStatus.RELEASED.value}'")
@@ -62,6 +69,7 @@ class JobRow(Base):
 
     id: Mapped[str] = mapped_column(_ID, primary_key=True)
     name: Mapped[str | None] = mapped_column(String(MAX_JOB_NAME_LENGTH))
+    group_name: Mapped[str | None] = mapped_column(String(MAX_GROUP_LENGTH), index=True)
     status: Mapped[JobStatus] = mapped_column(_enum(JobStatus), index=True)
     priority: Mapped[int] = mapped_column(index=True)
     command_json: Mapped[list[str]] = mapped_column(JSON)
@@ -84,6 +92,7 @@ class JobRow(Base):
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     retry_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    submitted_by: Mapped[str | None] = mapped_column(String(MAX_KEY_NAME_LENGTH))
 
 
 class JobAttemptRow(Base):
@@ -108,12 +117,28 @@ class JobAttemptRow(Base):
     pid: Mapped[int | None]
     pgid: Mapped[int | None]
     process_start_identity: Mapped[str | None] = mapped_column(String(255))
-    gpu_uuid: Mapped[str | None] = mapped_column(_GPU_UUID)
+    gpu_uuids_json: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
     exit_code: Mapped[int | None]
     termination_reason: Mapped[str | None] = mapped_column(String(64))
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     error_message: Mapped[str | None] = mapped_column(Text)
+    worker: Mapped[str | None] = mapped_column(String(MAX_WORKER_NAME_LENGTH))
+
+
+class WorkerRow(Base):
+    """Kept when a worker is removed, because history refers to it. It then has no token."""
+
+    __tablename__ = "workers"
+    __table_args__ = (UniqueConstraint("token_hash"),)
+
+    name: Mapped[str] = mapped_column(String(MAX_WORKER_NAME_LENGTH), primary_key=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64))
+    enabled: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    machine_id: Mapped[str | None] = mapped_column(String(64))
+    capabilities_json: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
 
 
 class GPUDeviceRow(Base):
@@ -126,6 +151,7 @@ class GPUDeviceRow(Base):
     total_memory_mb: Mapped[int]
     enabled: Mapped[bool] = mapped_column(default=True)
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    worker: Mapped[str | None] = mapped_column(String(MAX_WORKER_NAME_LENGTH))
 
 
 class ResourceReservationRow(Base):
@@ -136,6 +162,7 @@ class ResourceReservationRow(Base):
         Index(
             "uq_resource_reservations_held_attempt",
             "attempt_id",
+            "gpu_uuid",
             unique=True,
             sqlite_where=_RESERVATION_HELD,
         ),
@@ -158,6 +185,9 @@ class ResourceReservationRow(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     released_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    group_name: Mapped[str | None] = mapped_column(String(MAX_GROUP_LENGTH))
+    peak_memory_mb: Mapped[int | None]
+    """The most that was measured. NULL means never measured."""
 
 
 class JobEventRow(Base):
@@ -187,6 +217,32 @@ class JobLogRow(Base):
     file_path: Mapped[str] = mapped_column(Text)
     size_bytes: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class ApiKeyRow(Base):
+    __tablename__ = "api_keys"
+    __table_args__ = (UniqueConstraint("key_hash"),)
+
+    name: Mapped[str] = mapped_column(String(MAX_KEY_NAME_LENGTH), primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    role: Mapped[Role] = mapped_column(_enum(Role))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class AuditRow(Base):
+    """What was changed through the API, and by which key. Rows are only ever added."""
+
+    __tablename__ = "audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime)
+    actor: Mapped[str] = mapped_column(String(MAX_KEY_NAME_LENGTH), index=True)
+    role: Mapped[Role] = mapped_column(_enum(Role))
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target: Mapped[str | None] = mapped_column(String(MAX_GPU_UUID_LENGTH), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(MAX_REQUEST_ID_LENGTH))
 
 
 class SystemSettingRow(Base):

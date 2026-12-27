@@ -4,24 +4,37 @@ import os
 import secrets
 import tempfile
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated, Final, Protocol
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from gpuqueue.api.dependencies import JobManagerDependency
+from gpuqueue.api.dependencies import (
+    AccessDependency,
+    ComponentsDependency,
+    JobManagerDependency,
+    WorkerManagerDependency,
+)
 from gpuqueue.config import is_loopback_host
-from gpuqueue.exceptions import AuthenticationError, ConfigurationError
+from gpuqueue.domain import Principal, Role
+from gpuqueue.domain.access import ANONYMOUS, MAIN_KEY
+from gpuqueue.exceptions import AuthenticationError, ConfigurationError, PermissionDeniedError
 
 _MIN_KEY_LENGTH: Final = 32
 
-_bearer = HTTPBearer(auto_error=False, description="The daemon's API key.")
+_bearer = HTTPBearer(auto_error=False, description="An API key.")
 
 _progress_bearer = HTTPBearer(
     auto_error=False,
     scheme_name="ProgressToken",
     description="The token a job receives as `GPUQUEUE_PROGRESS_TOKEN`.",
+)
+
+_worker_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="WorkerToken",
+    description="The token from `gpuqueue worker add`.",
 )
 
 
@@ -59,17 +72,72 @@ def _create_key(path: Path) -> None:
         raise
 
 
-def require_api_key(
+def identify_caller(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> None:
-    expected: str | None = request.app.state.api_key
-    if expected is None:
+    access: AccessDependency,
+) -> Principal:
+    """Return whose key was sent."""
+    main_key: str | None = request.app.state.api_key
+    if main_key is None:
         _require_local_client(request)  # Disabled by configuration.
-        return
+        return Principal(ANONYMOUS, Role.ADMIN)
     given = credentials.credentials if credentials else ""
-    if not secrets.compare_digest(given.encode(), expected.encode()):
-        raise AuthenticationError
+    if secrets.compare_digest(given.encode(), main_key.encode()):
+        return Principal(MAIN_KEY, Role.ADMIN)
+    return access.authenticate(given)
+
+
+Caller = Annotated[Principal, Depends(identify_caller)]
+
+
+def _require(caller: Principal, role: Role) -> None:
+    if not caller.role.includes(role):
+        raise PermissionDeniedError(
+            f"This needs a key with the role '{role}'; '{caller.name}' has '{caller.role}'."
+        )
+
+
+def require_monitor(caller: Caller) -> None:
+    _require(caller, Role.MONITOR)
+
+
+def require_viewer(caller: Caller) -> None:
+    _require(caller, Role.VIEWER)
+
+
+def require_submitter(caller: Caller) -> None:
+    _require(caller, Role.SUBMITTER)
+
+
+def require_admin(caller: Caller) -> None:
+    _require(caller, Role.ADMIN)
+
+
+def require_job_control(job_id: str, caller: Caller, jobs: JobManagerDependency) -> None:
+    """Let admins change every job, and submitters those that they submitted."""
+    _require(caller, Role.SUBMITTER)
+    if not caller.may_change_job_of(jobs.get(job_id).job.submitted_by):
+        raise PermissionDeniedError(
+            f"'{caller.name}' did not submit this job, so changing it needs the role "
+            f"'{Role.ADMIN}'."
+        )
+
+
+class Recorder(Protocol):
+    def __call__(self, action: str, target: str | None = None) -> None: ...
+
+
+def get_recorder(request: Request, caller: Caller, components: ComponentsDependency) -> Recorder:
+    """Return what adds this caller's changes to the audit trail."""
+
+    def record(action: str, target: str | None = None) -> None:
+        components.access.record(caller, action, target, request_id=request.state.request_id)
+
+    return record
+
+
+Audit = Annotated[Recorder, Depends(get_recorder)]
 
 
 def _require_local_client(request: Request) -> None:
@@ -99,4 +167,13 @@ def authenticate_attempt(
     return jobs.authenticate_attempt(job_id, credentials.credentials if credentials else "")
 
 
+def authenticate_worker(
+    workers: WorkerManagerDependency,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_worker_bearer)],
+) -> str:
+    """Return the name of the worker that is asking. The API key is not accepted here."""
+    return workers.authenticate(credentials.credentials if credentials else "")
+
+
+CallingWorker = Annotated[str, Depends(authenticate_worker)]
 ReportingAttempt = Annotated[str, Depends(authenticate_attempt)]

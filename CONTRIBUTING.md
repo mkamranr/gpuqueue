@@ -49,6 +49,18 @@ uv run python scripts/acceptance.py
 Every fixed bug gets a test that fails without the fix. Tests wait for events rather than for time to pass, where possible.
 Documentation describes what the code does now.
 
+## Compatibility
+
+[Compatibility](docs/compatibility.md) says what must not break. `tests/compatibility` fails if the API, configuration, SDK, plugin interface,
+command line, or codes differ from what is recorded. After adding something, record it, and review the difference:
+
+```bash
+uv run python scripts/contract.py --update
+```
+
+It refuses to record something that breaks existing uses. Metrics are listed in `tests/api/test_metrics.py`. After changing one, also look at
+`deploy/monitoring/`.
+
 ## Migrations
 
 After changing `gpuqueue/database/models.py`:
@@ -71,7 +83,8 @@ Review what it generates; a test fails if migrations and models disagree. Never 
 
 1. All workflows are green, and `scripts/acceptance.py` has passed on a real GPU. Record the run in
    [Acceptance](docs/acceptance.md).
-2. Set the version in `gpuqueue/__init__.py`, run `uv lock`, and update `CHANGELOG.md`.
+2. Set the version in `gpuqueue/__init__.py`, run `uv lock`, and update `CHANGELOG.md`. The version must fit what
+   [Compatibility](docs/compatibility.md) promises.
 3. Build into an empty `dist`, and try the wheel in a new environment:
 
    ```bash

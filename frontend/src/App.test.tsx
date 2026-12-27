@@ -12,6 +12,7 @@ let down: boolean;
 const job = {
   id: "job-1",
   name: "train",
+  group: null,
   status: "RUNNING",
   priority: "normal",
   progress_percent: 40,
@@ -21,23 +22,27 @@ const job = {
   started_at: "2026-01-01T12:00:05Z",
   finished_at: null,
   retry_at: null,
+  submitted_by: "alice",
   command: ["python", "train.py"],
   working_dir: "/work",
-  resources: { gpu: "auto", vram_gb: 8, exclusive: false },
-  execution: { timeout_seconds: 3600, retries: 0 },
+  resources: { gpu: "auto", gpu_count: 1, vram_gb: 8, exclusive: false, placement: "any", worker: "local" },
+  execution: { timeout_seconds: 3600, retries: 0, pausable: false },
   environment_variables: [],
   latest_attempt: {
     id: "a",
     attempt_number: 1,
-    gpu_uuid: "GPU-a",
+    worker: null,
+    gpu_uuids: ["GPU-a"],
     pid: 1,
     exit_code: null,
     started_at: "2026-01-01T12:00:05Z",
     finished_at: null,
   },
+  peak_memory_mb: null,
 };
 const gpu = {
   uuid: "GPU-a",
+  worker: null,
   index: 0,
   name: "Test GPU",
   total_memory_mb: 24576,
@@ -65,12 +70,13 @@ beforeEach(() => {
   accepted = KEY;
   down = false;
   routes = {
-    "GET /version": { version: "1" },
+    "GET /identity": { name: "main", role: "admin" },
     "GET /health": {
       version: "1",
       components: { database: { status: "ok" }, gpu_backend: { status: "ok", detail: null } },
     },
     "GET /gpus": { items: [gpu] },
+    "GET /workers": { items: [] },
     "GET /gpus/history": { sample_interval_seconds: 10, items: [{ uuid: "GPU-a", samples: [] }] },
     "GET /system/info": { version: "1", job_limits: { gpu_safety_margin_gb: 1.5 } },
     "GET /queue": {
@@ -78,6 +84,8 @@ beforeEach(() => {
       waiting: [],
       waiting_total: 0,
       retrying: [],
+      paused: [],
+      hold: null,
     },
     "GET /jobs/job-1": job,
     "GET /jobs/job-1/events": { items: [], pagination: { total: 0, limit: 500, offset: 0 } },
@@ -145,7 +153,7 @@ describe("signing in", () => {
 
 test("unknown values are left out, not shown as zero", async () => {
   await signedIn();
-  expect(await screen.findByText(/6 GB in use/)).toHaveTextContent("6 GB in use. 50 °C");
+  expect(await screen.findByText(/6 GB in use/)).toHaveTextContent("6 GB in use. 50 °C.");
   expect(screen.queryByText(/% load/)).toBeNull();
 });
 
@@ -174,6 +182,50 @@ test("stopping a job needs a second click", async () => {
   expect(await screen.findByText("Stopping")).toBeVisible();
   expect(stops()).toBe(1);
   expect(screen.queryByRole("button", { name: "Stop job" })).toBeNull();
+});
+
+test("pausing is offered only where it can work, and can be undone", async () => {
+  await signedIn("#/jobs/job-1");
+  await screen.findByRole("button", { name: "Stop job" });
+  expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+
+  const now = (status: string) => {
+    routes["GET /jobs/job-1"] = {
+      ...job,
+      status,
+      execution: { ...job.execution, pausable: true },
+      peak_memory_mb: 5120,
+    };
+    return {};
+  };
+  routes["POST /jobs/job-1/pause"] = () => now("PAUSING");
+  routes["POST /jobs/job-1/resume"] = () => now("RUNNING");
+  now("RUNNING");
+  await userEvent.click(await screen.findByRole("button", { name: "Pause" }, { timeout: 4000 }));
+  expect(await screen.findByText(/Waiting for it to save its work/)).toBeVisible();
+  expect(screen.getByText("Most used").nextSibling).toHaveTextContent("5 GB");
+  await userEvent.click(screen.getByRole("button", { name: "Do not pause" }));
+  expect(await screen.findByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+test("a job on several GPUs counts once, and kept GPUs say for whom", async () => {
+  const other = { ...gpu, uuid: "GPU-b", index: 1 };
+  const assigned = { job, gpu_uuid: "GPU-a", reserved_memory_mb: 8192, exclusive: false };
+  routes["GET /gpus"] = { items: [gpu, other] };
+  routes["GET /queue"] = {
+    assigned: [assigned, { ...assigned, gpu_uuid: "GPU-b" }],
+    waiting: [],
+    waiting_total: 0,
+    retrying: [],
+    paused: [{ ...job, id: "job-2", name: "held", status: "PAUSED" }],
+    hold: { job_id: "job-3", gpu_uuids: ["GPU-b"] },
+  };
+  await signedIn();
+  expect(await screen.findByText(/^1 job running/)).toBeVisible();
+  expect(screen.getAllByRole("link", { name: /^train/ })).toHaveLength(2);
+  expect(screen.getByRole("link", { name: "held" }).parentElement).toHaveTextContent("held at 40%");
+  const kept = screen.getAllByRole("link", { name: "a job that has waited long" });
+  expect(kept.map((link) => link.getAttribute("href"))).toEqual(["#/jobs/job-3"]);
 });
 
 test("a refused change says why", async () => {
@@ -218,4 +270,99 @@ test("what is known stays when the daemon goes away", async () => {
 test("a job that does not exist", async () => {
   await signedIn("#/jobs/nope");
   expect(await screen.findByText(/There is no job with this ID/)).toBeVisible();
+});
+
+describe("other machines", () => {
+  const worker = (name: string, status: string, rest = {}) => ({
+    name,
+    status,
+    enabled: true,
+    detail: null,
+    last_seen_at: null,
+    ...rest,
+  });
+
+  test("GPUs are shown under their machine", async () => {
+    routes["GET /gpus"] = { items: [gpu, { ...gpu, uuid: "GPU-b", worker: "box" }] };
+    routes["GET /workers"] = {
+      items: [
+        worker("box", "offline", { last_seen_at: "2026-01-01T12:00:00Z" }),
+        worker("later", "new"),
+      ],
+    };
+    await signedIn();
+    const box = await screen.findByRole("group", { name: "box" });
+    expect(box).toHaveTextContent(/Not connected, last seen .*Its jobs may still be running/);
+    expect(within(box).getByText("GPU 0")).toBeVisible();
+    expect(screen.getByRole("group", { name: "This machine" })).toHaveTextContent("train");
+    expect(screen.getByRole("group", { name: "later" })).toHaveTextContent("never connected");
+    expect(await screen.findByText("GPU 0 on box")).toBeVisible();
+  });
+
+  test("a machine can be turned off", async () => {
+    routes["GET /workers"] = { items: [worker("box", "online")] };
+    routes["POST /workers/box/disable"] = worker("box", "online", { enabled: false });
+    await signedIn();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Turn off machine for new jobs" }),
+    );
+    expect(calls).toContainEqual({ method: "POST", path: "/workers/box/disable" });
+  });
+
+  test("a job says where it may run and where it did", async () => {
+    routes["GET /gpus"] = { items: [{ ...gpu, worker: "box" }] };
+    routes["GET /jobs/job-1"] = { ...job, resources: { ...job.resources, worker: "any" } };
+    await signedIn("#/jobs/job-1");
+    expect(await screen.findByText("8 GB on any GPU, on any machine")).toBeVisible();
+    expect(await screen.findByText("GPU 0 on box")).toBeVisible();
+  });
+});
+
+describe("what a key allows", () => {
+  const as = (name: string, role: string) => {
+    routes["GET /identity"] = { name, role };
+  };
+
+  test("a viewer sees everything and changes nothing", async () => {
+    as("screen", "viewer");
+    routes["GET /workers"] = {
+      items: [{ name: "box", status: "online", enabled: true, detail: null, last_seen_at: null }],
+    };
+    await signedIn();
+    expect(await screen.findByText("8 GB of 24 GB reserved")).toBeVisible();
+    expect(await screen.findByRole("group", { name: "box" })).toBeVisible();
+    expect(screen.getByText("Signed in as screen")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
+    await act(async () => {
+      window.location.hash = "#/jobs/job-1";
+    });
+    expect(await screen.findByText('the key "alice"')).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop job" })).toBeNull();
+  });
+
+  test.each([
+    ["alice", 1],
+    ["bob", 0],
+  ])("a submitter changes only their own jobs: %s", async (name, buttons) => {
+    as(name, "submitter");
+    await signedIn("#/jobs/job-1");
+    await screen.findByText('the key "alice"');
+    expect(screen.queryAllByRole("button", { name: "Stop job" })).toHaveLength(buttons);
+  });
+
+  test("a key for monitoring is explained", async () => {
+    as("prometheus", "monitor");
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText("API key"), `${KEY}{Enter}`);
+    expect(await screen.findByRole("alert")).toHaveTextContent("only for monitoring systems");
+    expect(sessionStorage.length + localStorage.length).toBe(0);
+  });
+});
+
+test("a daemon with a problem is not said to be silent", async () => {
+  await signedIn();
+  await screen.findByText("8 GB of 24 GB reserved");
+  routes["GET /health"] = Response.json({}, { status: 503 });
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The daemon has a problem");
 });

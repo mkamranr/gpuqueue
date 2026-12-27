@@ -78,9 +78,12 @@ class AttemptRecovery:
         )
 
     def start(self) -> None:
-        """Take over every unfinished attempt. Call this before scheduling, holding the lock."""
+        """Take over every unfinished attempt on this machine.
+
+        Call this before scheduling, holding the lock.
+        """
         with self._database.read() as uow:
-            attempts = uow.attempts.list_in_progress()
+            attempts = [item for item in uow.attempts.list_in_progress() if item.worker is None]
         for attempt in attempts:
             self.watch(attempt)
         # Here rather than on the thread, so that what is certainly free can be used at once.
@@ -128,12 +131,12 @@ class AttemptRecovery:
                 "recovery.processes_survive",
                 job_id=job.id,
                 attempt_id=attempt.id,
-                gpu_uuid=attempt.gpu_uuid,
+                gpu_uuids=attempt.gpu_uuids,
                 pids=pids,
             )
         limit = job.spec.execution.timeout_seconds or self._config.default_timeout_seconds
         if (
-            job.status is JobStatus.RUNNING
+            job.status in (JobStatus.RUNNING, JobStatus.PAUSING)
             and attempt.started_at is not None
             and self._clock() >= attempt.started_at + timedelta(seconds=limit)
         ):

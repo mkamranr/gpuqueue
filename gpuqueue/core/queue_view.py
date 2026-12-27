@@ -7,6 +7,7 @@ from typing import Final
 
 from gpuqueue.config import SchedulerConfig
 from gpuqueue.core.priority import effective_priority, order_queue
+from gpuqueue.core.queue_rules import Hold, Holdings, QueuePass
 from gpuqueue.core.resource_manager import Decision, ResourceManager
 from gpuqueue.database import Database
 from gpuqueue.domain import Job, JobStatus, Reservation
@@ -27,12 +28,15 @@ class QueuedJob:
 @dataclass(frozen=True, slots=True)
 class QueueState:
     assigned: Sequence[tuple[Job, Reservation]]
-    """Jobs that hold a reservation, oldest reservation first."""
+    """Every reservation, oldest first. A job with several GPUs has one for each."""
     waiting: Sequence[QueuedJob]
     """In the order in which the scheduler considers them; the first few only."""
     waiting_total: int
     retrying: Sequence[Job]
     """Jobs in ``RETRY_WAIT``, next one first."""
+    paused: Sequence[Job]
+    hold: Hold | None
+    """GPUs being kept free for a waiting job."""
 
 
 def _utc_now() -> datetime:
@@ -49,34 +53,38 @@ class QueueView:
         telemetry: Callable[[], TelemetryState],
         resources: ResourceManager,
         config: SchedulerConfig,
+        hold: Callable[[], Hold | None] = lambda: None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._database = database
         self._telemetry = telemetry
         self._resources = resources
         self._config = config
+        self._hold = hold
         self._clock = clock
 
     def read(self, *, limit: int) -> QueueState:
         with self._database.read() as uow:
             pending = uow.jobs.list_by_status(PENDING_STATUSES)
             retrying = uow.jobs.list_by_status((JobStatus.RETRY_WAIT,))
-            held = uow.reservations.list_held()
-            enabled = {device.uuid: device.enabled for device in uow.gpus.list()}
-            assigned = [(uow.jobs.get(item.job_id), item) for item in held]
+            paused = uow.jobs.list_by_status((JobStatus.PAUSED,))
+            holdings = Holdings.load(uow)
+            assigned = [(uow.jobs.get(item.job_id), item) for item in holdings.reservations]
         now, telemetry = self._clock(), self._telemetry()
+        rules = QueuePass(self._resources, self._config, now=now, previous_hold=self._hold())
+        waiting = [
+            QueuedJob(
+                job,
+                effective_priority(job, now=now, config=self._config) - job.spec.priority,
+                rules.consider(job, telemetry=telemetry, holdings=holdings),
+            )
+            for job in order_queue(pending, now=now, config=self._config)[:limit]
+        ]
         return QueueState(
             assigned=assigned,
-            waiting=[
-                QueuedJob(
-                    job,
-                    effective_priority(job, now=now, config=self._config) - job.spec.priority,
-                    self._resources.decide(
-                        job.spec.resources, telemetry=telemetry, enabled=enabled, held=held
-                    ),
-                )
-                for job in order_queue(pending, now=now, config=self._config)[:limit]
-            ],
+            waiting=waiting,
             waiting_total=len(pending),
             retrying=sorted(retrying, key=lambda job: (job.retry_at or now, job.id)),
+            paused=paused,
+            hold=rules.hold,
         )

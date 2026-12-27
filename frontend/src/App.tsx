@@ -6,12 +6,12 @@ import { Jobs } from "./Jobs";
 import { Login } from "./Login";
 import { Overview } from "./Overview";
 import { useRoute } from "./router";
-import type { HealthResponse } from "./types";
+import type { HealthResponse, IdentityResponse } from "./types";
 
 type Access =
   | { state: "checking" }
   | { state: "locked"; message: string | null }
-  | { state: "open"; key: string | null };
+  | { state: "open"; key: string | null; identity: IdentityResponse };
 
 export function App() {
   const [access, setAccess] = useState<Access>({ state: "checking" });
@@ -19,8 +19,11 @@ export function App() {
   /** Without a key, this finds out whether the daemon wants one. */
   const open = useCallback(async (key: string | null): Promise<string | null> => {
     try {
-      await request(key, "/version");
-      setAccess({ state: "open", key });
+      const identity = await request<IdentityResponse>(key, "/identity");
+      if (identity.role === "monitor") {
+        return "This key is only for monitoring systems, so it cannot be used here.";
+      }
+      setAccess({ state: "open", key, identity });
       return null;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -37,15 +40,17 @@ export function App() {
   }, [open]);
 
   const key = access.state === "open" ? access.key : null;
+  const identity = access.state === "open" ? access.identity : null;
   const session = useMemo(
     () => ({
       key,
+      identity: identity ?? { name: "", role: "viewer" as const },
       onRejected: () => {
         forgetKey();
         setAccess({ state: "locked", message: "The daemon no longer accepts this key." });
       },
     }),
-    [key],
+    [key, identity],
   );
 
   if (access.state === "checking") return null;
@@ -64,6 +69,7 @@ export function App() {
   return (
     <SessionContext value={session}>
       <Shell
+        name={key === null ? null : access.identity.name}
         onLock={
           key === null
             ? null
@@ -77,7 +83,7 @@ export function App() {
   );
 }
 
-function Shell({ onLock }: { onLock: (() => void) | null }) {
+function Shell({ name, onLock }: { name: string | null; onLock: (() => void) | null }) {
   const route = useRoute();
   const health = usePolled<HealthResponse>("/health", 5000);
   const backend = health.data?.components.gpu_backend;
@@ -106,6 +112,7 @@ function Shell({ onLock }: { onLock: (() => void) | null }) {
         </nav>
         <div className="top-end">
           {health.data && <span className="quiet">Version {health.data.version}</span>}
+          {name !== null && name !== "main" && <span className="quiet">Signed in as {name}</span>}
           {onLock && (
             <button type="button" className="plain" onClick={onLock}>
               Sign out
@@ -115,7 +122,9 @@ function Shell({ onLock }: { onLock: (() => void) | null }) {
       </header>
       {health.error && (
         <p className="notice bad" role="alert">
-          The daemon does not answer, so what you see may be out of date. Trying again.
+          {health.error.status === 503
+            ? "The daemon has a problem, so jobs may not start and what you see may be out of date. Its log says more."
+            : "The daemon does not answer, so what you see may be out of date. Trying again."}
         </p>
       )}
       {!health.error && backend && backend.status !== "ok" && (

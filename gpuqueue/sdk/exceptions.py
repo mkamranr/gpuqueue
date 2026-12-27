@@ -53,6 +53,10 @@ class AuthenticationError(APIError):
     """The API key is missing or wrong (401)."""
 
 
+class PermissionDeniedError(APIError):
+    """The API key does not allow this (403)."""
+
+
 class NotFoundError(APIError):
     """There is no such job, attempt, or GPU (404)."""
 

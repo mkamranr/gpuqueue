@@ -23,6 +23,7 @@ from gpuqueue.sdk import (
     InvalidResponseError,
     JobStatus,
     NotFoundError,
+    PermissionDeniedError,
     ServerError,
     WaitTimeoutError,
     client,
@@ -273,7 +274,7 @@ class TestErrors:
         [
             (400, InvalidRequestError),
             (401, AuthenticationError),
-            (403, APIError),
+            (403, PermissionDeniedError),
             (404, NotFoundError),
             (409, ConflictError),
             (422, InvalidRequestError),

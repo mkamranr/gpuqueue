@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -59,7 +60,7 @@ def test_life_of_a_job(cli: CLI, tmp_path: Path) -> None:
     )
     job_id = submit(cli, code, "--name", "two tries")
     assert wait(cli, job_id, code=7) == "FAILED"
-    assert "Exit code:     3" in cli("jobs", "get", job_id).stdout
+    assert re.search(r"Exit code: +3\n", cli("jobs", "get", job_id).stdout)
     assert cli("jobs", "retry", job_id).stdout == "QUEUED\n"
     assert wait(cli, job_id) == "COMPLETED"
     assert cli("jobs", "retry", job_id, code=6).stdout == ""
@@ -170,3 +171,51 @@ def test_interrupting_the_script_example_cancels_the_job(
             watchdog.cancel()
     (job,) = json.loads(cli("jobs", "list", "-o", "json").stdout)["items"]
     assert wait(cli, job["id"], code=7) == "CANCELLED"
+
+
+def test_holding_a_job_back(cli: CLI) -> None:
+    blocker = submit(cli, "import time; time.sleep(600)", "--exclusive")
+    job_id = submit(cli, "print('hi')", "--group", "g", "--placement", "pack", "--pausable")
+    assert cli("jobs", "pause", job_id).stdout == "PAUSED\n"
+    cli("jobs", "cancel", blocker)
+    wait(cli, blocker, code=7)
+    shown = cli("jobs", "get", job_id).stdout
+    assert "PAUSED" in shown
+    assert "Placement:" in shown
+    assert job_id in cli("jobs", "list", "--group", "g").stdout
+    assert job_id not in cli("jobs", "list", "--group", "h").stdout
+    assert cli("jobs", "resume", job_id).stdout == "QUEUED\n"
+    assert wait(cli, job_id) == "COMPLETED"
+    cli("jobs", "pause", job_id, code=6)
+
+
+def test_mistakes_in_options(cli: CLI) -> None:
+    for options in (["--vram", "much"], ["--vram", "auto"], ["--gpus", "0", "--vram", "1"]):
+        assert cli("submit", *options, "--", "true", code=2).stdout == ""
+
+
+def test_keys_and_audit(cli: CLI, environment: dict[str, str]) -> None:
+    result = cli("key", "add", "alice", "--role", "submitter", "--expires-in-days", "1")
+    assert "shown only once" in result.stderr
+    assert "dashboard" in result.stderr
+    monitor = cli("key", "add", "prometheus", "--role", "monitor")
+    assert "dashboard" not in monitor.stderr
+    own = submit(cli, "pass", "--name", "not hers")
+    environment["GPUQUEUE_API_KEY"] = result.stdout.strip()
+    assert json.loads(cli("key", "whoami", "-o", "json").stdout) == {
+        "name": "alice",
+        "role": "submitter",
+    }
+    job_id = submit(cli, "pass")
+    assert "alice" in cli("jobs", "get", job_id).stdout
+    for forbidden in (("jobs", "cancel", own), ("gpu", "disable", "GPU-a"), ("key", "list")):
+        assert "needs" in cli(*forbidden, code=3).stderr
+
+    environment["GPUQUEUE_API_KEY"] = KEY
+    assert re.search(r"^alice +submitter ", cli("key", "list").stdout, re.MULTILINE)
+    assert job_id in cli("audit", "--actor", "alice").stdout
+    environment["GPUQUEUE_API_KEY"] = cli("key", "renew", "alice").stdout.strip()
+    assert "submitter" in cli("key", "whoami").stdout
+    environment["GPUQUEUE_API_KEY"] = KEY
+    assert cli("key", "remove", "alice").stdout == "Removed.\n"
+    assert "alice" in cli("key", "remove", "alice", code=5).stderr

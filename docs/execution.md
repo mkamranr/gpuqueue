@@ -1,6 +1,7 @@
 # Running jobs
 
-Each attempt runs as a process in its own session, watched by one thread of the daemon. Linux only.
+Each attempt runs as a process in its own session, watched by one thread of the daemon. Linux only. On a [worker](workers.md), the
+same applies with the worker in the daemon's place.
 
 > **Not a sandbox.** Jobs have all the permissions of the user that runs the daemon. Use a dedicated,
 > non-root account, and only accept jobs from people you would let log in as that account.
@@ -11,11 +12,12 @@ Each attempt runs as a process in its own session, watched by one thread of the 
 - **Directory:** `working_dir`, or else the home directory of the daemon's user.
 - **Input:** empty.
 - **GPU:** `CUDA_VISIBLE_DEVICES` is set to the UUID of the assigned GPU. The job sees only that GPU, and
-  sees it as **device 0** (`cuda:0`), whatever its real index.
+  sees it as **device 0** (`cuda:0`), whatever its real index. Several GPUs are separated by commas and become devices 0, 1, and so on.
+  `GPUQUEUE_GPU_COUNT` says how many there are.
 - **Identity:** `GPUQUEUE_JOB_ID` and `GPUQUEUE_ATTEMPT_ID`.
-- **Memory:** `GPUQUEUE_RESERVED_MEMORY_MB` is what the job declared, if it did.
+- **Memory:** `GPUQUEUE_RESERVED_MEMORY_MB` is what the job declared per GPU, if it did.
 - **Progress:** `GPUQUEUE_PROGRESS_URL` and `GPUQUEUE_PROGRESS_TOKEN`, for
-  [reporting progress](api.md#reporting-progress), most easily with the
+  [reporting progress](api.md#reporting-progress) and learning of a [request to pause](api.md#pausing), most easily with the
   [helpers](integrations.md#python-and-pytorch). The daemon's API key is never passed on.
 
 Of the daemon's own environment, a job receives only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`,
@@ -39,6 +41,7 @@ Python buffers output when it is not writing to a terminal. Set `PYTHONUNBUFFERE
 | Ending | Status | `termination_reason` | Retried |
 | --- | --- | --- | --- |
 | Exit code 0 | `COMPLETED` | `exited` | |
+| Exit code 75 after a [request to pause](scheduler.md#pausing) | `PAUSED` | `paused` | Runs again once resumed |
 | Other exit code | `FAILED` | `exited` | Yes |
 | Killed by a signal GPUQueue did not send | `FAILED` | `signalled` | Yes |
 | Ran too long | `TIMED_OUT` | `timeout` | Yes |
@@ -47,6 +50,7 @@ Python buffers output when it is not writing to a terminal. Set `PYTHONUNBUFFERE
 | Cancelled, **whatever the exit code** | `CANCELLED` | `cancelled` | No |
 | Daemon shut down | `INTERRUPTED` | `daemon_shutdown` | Only with `execution.retry_interrupted` |
 | Daemon crashed | `INTERRUPTED` | `daemon_lost` | Only with `execution.retry_interrupted` |
+| Worker stopped, crashed, or removed by force | `INTERRUPTED` | `worker_shutdown`, `worker_lost`, `worker_removed` | Only with `execution.retry_interrupted` |
 
 A negative exit code is the signal that ended the process.
 

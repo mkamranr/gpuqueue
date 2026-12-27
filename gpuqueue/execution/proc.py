@@ -59,6 +59,17 @@ def start_identity(pid: int) -> str | None:
     return None if info is None else f"{boot_id()}:{info.start_ticks}"
 
 
+def read_variable(pid: int, name: str) -> str | None:
+    """Return a variable from the environment that a process was started with, if it is ours."""
+    try:
+        environment = (_PROC / str(pid) / "environ").read_bytes()
+    except OSError:
+        return None
+    prefix = f"{name}=".encode()
+    entry = next((item for item in environment.split(b"\0") if item.startswith(prefix)), None)
+    return None if entry is None else entry[len(prefix) :].decode(errors="replace")
+
+
 def live_processes_with_variable(name: str, value: str) -> list[ProcessInfo]:
     """Return running processes that were started with ``name=value`` in their environment."""
     entry = f"{name}={value}".encode()

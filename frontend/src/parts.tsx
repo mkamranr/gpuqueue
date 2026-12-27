@@ -9,6 +9,7 @@ const SHAPES: Record<string, ReactNode> = {
   good: <path d="M1.5 6.5l3 3 6-7" fill="none" strokeWidth="2" />,
   bad: <path d="M2 2l8 8M10 2l-8 8" fill="none" strokeWidth="2" />,
   late: <path d="M6 1v6M6 9.5v1.5" fill="none" strokeWidth="2" />,
+  pause: <path d="M4 2v8M8 2v8" fill="none" strokeWidth="2" />,
   off: <path d="M2 6h8" fill="none" strokeWidth="2" />,
 };
 
@@ -19,6 +20,8 @@ const KIND: Record<JobStatus, keyof typeof SHAPES> = {
   SCHEDULED: "run",
   STARTING: "run",
   RUNNING: "run",
+  PAUSING: "pause",
+  PAUSED: "pause",
   CANCELLING: "off",
   CANCELLED: "off",
   COMPLETED: "good",

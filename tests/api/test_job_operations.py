@@ -40,7 +40,7 @@ class Attempts:
         """Run the job and return its progress token."""
         with self._database.write() as uow:
             lifecycle = JobLifecycle(uow, now=self._clock.utc())
-            _, attempt = lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a")
+            _, attempt = lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"])
         self.move(job_id, JobStatus.STARTING, JobStatus.RUNNING)
         return self._tokens.issue(attempt.id)
 
@@ -289,3 +289,40 @@ class TestIdempotency:
             ]
         assert len({future.result().id for future in futures}) == 1
         assert components.jobs.list().total == 1
+
+
+class TestPausing:
+    def asks(self, client: TestClient, job_id: str, token: str) -> Any:
+        return client.get(f"{JOBS}/{job_id}/progress", headers={"Authorization": f"Bearer {token}"})
+
+    def test_a_running_job_learns_of_the_request(
+        self, client: TestClient, attempts: Attempts
+    ) -> None:
+        job_id = submit(client, execution={"pausable": True})
+        token = attempts.start(job_id)
+        assert self.asks(client, job_id, token).json() == {"pause_requested": False}
+        response = client.post(f"{JOBS}/{job_id}/pause")
+        assert (response.status_code, response.json()["status"]) == (202, "PAUSING")
+        assert self.asks(client, job_id, token).json() == {"pause_requested": True}
+        error(self.asks(client, job_id, KEY), 401, "UNAUTHORIZED")
+        error(self.asks(client, submit(client), token), 401, "UNAUTHORIZED")
+        attempts.move(job_id, JobStatus.PAUSED)
+        error(self.asks(client, job_id, token), 401, "UNAUTHORIZED")
+        assert client.get(JOBS, params={"status": "PAUSED"}).json()["items"][0]["id"] == job_id
+        assert client.post(f"{JOBS}/{job_id}/resume").json()["status"] == "QUEUED"
+
+    def test_refusals(self, client: TestClient, attempts: Attempts) -> None:
+        job_id = submit(client)
+        attempts.start(job_id)
+        error(client.post(f"{JOBS}/{job_id}/pause"), 409, "CONFLICT")
+        error(client.post(f"{JOBS}/{job_id}/resume"), 409, "CONFLICT")
+        error(client.post(f"{JOBS}/none/pause"), 404, "NOT_FOUND")
+
+
+def test_groups(client: TestClient) -> None:
+    wanted = submit(client, group="team-a", resources={"vram_gb": 1, "placement": "pack"})
+    submit(client)
+    items = client.get(JOBS, params={"group": "team-a"}).json()["items"]
+    assert [(item["id"], item["group"]) for item in items] == [(wanted, "team-a")]
+    for name in ("*", "", "a b"):
+        error(client.post(JOBS, json=MINIMAL | {"group": name}), 422, "VALIDATION_ERROR")

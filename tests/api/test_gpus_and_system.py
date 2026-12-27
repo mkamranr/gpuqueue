@@ -25,7 +25,7 @@ def client(components: Components, provider: FakeHardwareProvider) -> TestClient
 
 def reserve(components: Components, job_id: str, gpu: str, now: Any) -> None:
     with components.database.write() as uow:
-        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid=gpu)
+        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=[gpu])
 
 
 def test_gpu_details(client: TestClient, components: Components, now: Any) -> None:
@@ -36,6 +36,7 @@ def test_gpu_details(client: TestClient, components: Components, now: Any) -> No
     assert client.get(f"{GPUS}/GPU-a").json() == items[0]
     assert items[0] == {
         "uuid": "GPU-a",
+        "worker": None,
         "index": 0,
         "name": "Fake GPU",
         "total_memory_mb": 24576,
@@ -158,6 +159,7 @@ def test_metrics(client: TestClient, components: Components, now: Any) -> None:
         "COMPLETED": 1,
         "FAILED": 1,
         "CANCELLED": 1,
+        "PAUSED": 0,
         "TIMED_OUT": 0,
         "INTERRUPTED": 0,
     }

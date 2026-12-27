@@ -59,6 +59,9 @@ def test_submit_and_retrieve(client: TestClient, tmp_path: Path) -> None:
     assert "hunter2" not in response.text
     body = response.json()
     environment = request.pop("environment")
+    assert body["execution"].pop("pausable") is False
+    assert (body["resources"].pop("gpu_count"), body["resources"].pop("placement")) == (1, "any")
+    assert body["resources"].pop("worker") == "local"
     assert {key: body[key] for key in request} == request
     assert body["environment_variables"] == sorted(environment)
     assert body["latest_attempt"] is None
@@ -68,7 +71,7 @@ def test_latest_attempt_is_shown(client: TestClient, database: Database, now: An
     job_id = submit(client)
     with database.write() as uow:
         uow.gpus.upsert(uuid="GPU-a", current_index=0, name="Test", total_memory_mb=24576, now=now)
-        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a")
+        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"])
     body = client.get(f"{JOBS}/{job_id}").json()
     assert body["status"] == "SCHEDULED"
     assert body["latest_attempt"]["attempt_number"] == 1
@@ -161,7 +164,7 @@ def test_cancel_scheduled_job_does_not_claim_termination(
     job_id = submit(client)
     with database.write() as uow:
         uow.gpus.upsert(uuid="GPU-a", current_index=0, name="Test", total_memory_mb=24576, now=now)
-        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a")
+        JobLifecycle(uow, now=now).schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"])
     for _ in range(2):
         response = client.post(f"{JOBS}/{job_id}/cancel")
         assert (response.status_code, response.json()["status"]) == (202, "CANCELLING")
@@ -209,7 +212,7 @@ class TestLogs:
                 uuid="GPU-a", current_index=0, name="Test", total_memory_mb=24576, now=now
             )
             _, attempt = JobLifecycle(uow, now=now).schedule(
-                job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a"
+                job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"]
             )
             uow.logs.create(attempt.id, LogStream.STDOUT, file_path="j/1/stdout", now=now)
         assert client.get(url).json()["attempt"] == 1  # Nothing has been written yet.

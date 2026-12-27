@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gpuqueue-jsonlines"
+version = "0.1.0"
+description = "A GPUQueue notifier that appends events to a file."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."gpuqueue.notifiers"]
+jsonlines = "gpuqueue_jsonlines:JsonLinesNotifier"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["gpuqueue_jsonlines.py"]

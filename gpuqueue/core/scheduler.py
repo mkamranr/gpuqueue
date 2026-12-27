@@ -4,16 +4,16 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Self
 
 from gpuqueue.config import SchedulerConfig
 from gpuqueue.core.dispatch import Dispatcher
 from gpuqueue.core.lifecycle import JobLifecycle, Outcome, RetryDelay
 from gpuqueue.core.priority import order_queue
+from gpuqueue.core.queue_rules import Hold, Holdings, QueuePass
 from gpuqueue.core.queue_view import PENDING_STATUSES
 from gpuqueue.core.resource_manager import Decision, ResourceManager
-from gpuqueue.database import Database, UnitOfWork
-from gpuqueue.domain import EventType, Job, JobAttempt, JobStatus, Reservation
+from gpuqueue.database import Database
+from gpuqueue.domain import EventType, Job, JobAttempt, JobStatus
 from gpuqueue.exceptions import DispatchError, StaleStateError
 from gpuqueue.logging import get_logger
 from gpuqueue.metrics import RuntimeMetrics
@@ -33,21 +33,6 @@ class _Blocked:
 
     signature: tuple[object, ...]
     bypass_reported: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class _Holdings:
-    """The recorded devices and unreleased reservations at one moment."""
-
-    enabled: dict[str, bool]
-    reservations: Sequence[Reservation]
-
-    @classmethod
-    def load(cls, uow: UnitOfWork) -> Self:
-        return cls(
-            {device.uuid: device.enabled for device in uow.gpus.list()},
-            uow.reservations.list_held(),
-        )
 
 
 class Scheduler:
@@ -74,11 +59,14 @@ class Scheduler:
         self._metrics = metrics or RuntimeMetrics()
         self._clock = clock
         self._blocked: dict[str, _Blocked] = {}
+        self.hold: Hold | None = None
+        """GPUs being kept free for a job, as of the last cycle. Replaced as one object."""
         self._thread = PeriodicThread(
             "scheduler", self.schedule_once, interval_seconds=config.interval_ms / 1000
         )
 
     def start(self) -> None:
+        self._metrics.scheduler_started()
         self._thread.start()
 
     def stop(self, *, timeout_seconds: float = 5) -> None:
@@ -87,7 +75,7 @@ class Scheduler:
     def schedule_once(self) -> list[str]:
         """Consider every waiting job once and return the IDs of those dispatched, in order.
 
-        A job that does not fit is passed over, so it cannot block smaller jobs behind it.
+        What a job that does not fit means for those behind it depends on the policy.
         """
         started, failed = time.monotonic(), True
         try:
@@ -101,16 +89,17 @@ class Scheduler:
         self._queue_due_retries()
         with self._database.read() as uow:
             queue = uow.jobs.list_by_status(PENDING_STATUSES)
-            holdings = _Holdings.load(uow)
+            holdings = Holdings.load(uow)
         queue = order_queue(queue, now=self._clock(), config=self._config)
         self._blocked = {job.id: self._blocked[job.id] for job in queue if job.id in self._blocked}
 
+        rules = QueuePass(self._resources, self._config, now=self._clock(), previous_hold=self.hold)
         dispatched: list[str] = []
         refused: list[tuple[Job, Decision]] = []
         bypassed: dict[str, str] = {}
         for job in queue:
             try:
-                result = self._try_schedule(job, holdings)
+                result = self._try_schedule(job, holdings, rules)
                 if result is None:
                     continue
                 if isinstance(result, Decision):
@@ -120,14 +109,28 @@ class Scheduler:
                     bypassed.setdefault(skipped.id, job.id)
                 accepted = self._dispatch(*result)
                 with self._database.read() as uow:
-                    holdings = _Holdings.load(uow)
+                    holdings = Holdings.load(uow)
                 if accepted:
                     dispatched.append(job.id)
             except Exception:
                 # One faulty job must not keep every job behind it from running.
                 _log.exception("scheduler.job_failed", job_id=job.id)
         self._report_refusals(refused, bypassed)
+        self._replace_hold(rules.hold)
         return dispatched
+
+    def _replace_hold(self, hold: Hold | None) -> None:
+        previous, self.hold = self.hold, hold
+        if hold is None or hold == previous:
+            return
+        _log.info("scheduler.gpus_kept_free", job_id=hold.job_id, gpu_uuids=hold.gpu_uuids)
+        with self._database.write() as uow:
+            uow.events.append(
+                hold.job_id,
+                EventType.SCHEDULER_GPUS_KEPT_FREE,
+                now=self._clock(),
+                payload={"gpu_uuids": list(hold.gpu_uuids)},
+            )
 
     def _queue_due_retries(self) -> None:
         now = self._clock()
@@ -141,36 +144,32 @@ class Scheduler:
                 )
 
     def _try_schedule(
-        self, job: Job, holdings: _Holdings
+        self, job: Job, holdings: Holdings, rules: QueuePass
     ) -> tuple[Job, JobAttempt] | Decision | None:
-        """Reserve a GPU for ``job``, or explain why not. ``None`` means the job has moved on."""
+        """Reserve what ``job`` needs, or explain why not. ``None`` means the job has moved on."""
         # Most waiting jobs are refused, so find that out without taking the write lock.
-        decision = self._decide(job, holdings)
-        if decision.gpu_uuid is None:
+        decision = rules.consider(job, telemetry=self._telemetry(), holdings=holdings)
+        if not decision.gpu_uuids:
             return decision
         try:
             with self._database.write() as uow:
                 # Decide again under the lock: a GPU may have been disabled in between.
-                decision = self._decide(job, _Holdings.load(uow))
-                if decision.gpu_uuid is None:
+                decision = rules.consider(
+                    job, telemetry=self._telemetry(), holdings=Holdings.load(uow)
+                )
+                if not decision.gpu_uuids:
                     return decision
                 scheduled, attempt = JobLifecycle(uow, now=self._clock()).schedule(
-                    job.id, expected=job.status, gpu_uuid=decision.gpu_uuid
+                    job.id, expected=job.status, gpu_uuids=decision.gpu_uuids
                 )
         except StaleStateError:
             return None  # Cancelled since the queue was read.
         if attempt.attempt_number == 1:
             self._metrics.scheduling_delay((self._clock() - job.created_at).total_seconds())
-        _log.info("job.scheduled", job_id=job.id, attempt_id=attempt.id, gpu_uuid=decision.gpu_uuid)
-        return scheduled, attempt
-
-    def _decide(self, job: Job, holdings: _Holdings) -> Decision:
-        return self._resources.decide(
-            job.spec.resources,
-            telemetry=self._telemetry(),
-            enabled=holdings.enabled,
-            held=holdings.reservations,
+        _log.info(
+            "job.scheduled", job_id=job.id, attempt_id=attempt.id, gpu_uuids=decision.gpu_uuids
         )
+        return scheduled, attempt
 
     def _dispatch(self, job: Job, attempt: JobAttempt) -> bool:
         try:
@@ -191,7 +190,7 @@ class Scheduler:
                 "job.dispatch_uncertain",
                 job_id=job.id,
                 attempt_id=attempt.id,
-                gpu_uuid=attempt.gpu_uuid,
+                gpu_uuids=attempt.gpu_uuids,
             )
             return False
         return True

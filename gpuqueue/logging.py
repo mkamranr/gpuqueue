@@ -13,6 +13,7 @@ import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
 
 from gpuqueue.config import LoggingConfig
+from gpuqueue.constants import API_PREFIX
 
 REDACTED: Final = "[REDACTED]"
 
@@ -50,6 +51,14 @@ def get_logger(component: str) -> structlog.stdlib.BoundLogger:
     )
 
 
+def _is_worth_logging(record: logging.LogRecord) -> bool:
+    """Drop what every worker sends every second or two, unless it was refused."""
+    match record.args:
+        case (_, _, str(path), _, int(status)):
+            return status >= 400 or not path.startswith(f"{API_PREFIX}/worker/")
+    return True
+
+
 def configure_logging(config: LoggingConfig, *, stream: TextIO | None = None) -> None:
     """Install the process-wide handler and format. Safe to call repeatedly."""
     renderer: Processor = (
@@ -72,10 +81,12 @@ def configure_logging(config: LoggingConfig, *, stream: TextIO | None = None) ->
     root.handlers[:] = [handler]
     root.setLevel(config.level)
     # Alembic logs routine details at INFO whenever the schema revision is read, which every health
-    # check does. GPUQueue reports migrations itself.
-    logging.getLogger("alembic").setLevel(
-        logging.NOTSET if config.level == "DEBUG" else logging.WARNING
-    )
+    # check does. GPUQueue reports migrations itself. httpx logs every request that a worker makes.
+    for name in ("alembic", "httpx"):
+        logging.getLogger(name).setLevel(
+            logging.NOTSET if config.level == "DEBUG" else logging.WARNING
+        )
+    logging.getLogger("uvicorn.access").addFilter(_is_worth_logging)
 
 
 def _shared_processors() -> list[Processor]:

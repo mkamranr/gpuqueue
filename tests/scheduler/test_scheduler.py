@@ -1,110 +1,17 @@
 """The scheduler against a real database, fake GPUs, and a manual clock."""
 
 import threading
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from gpuqueue.config import ExecutionConfig, GPUConfig, SchedulerConfig
-from gpuqueue.core import JobLifecycle, JobManager, ResourceManager, Scheduler
-from gpuqueue.database import Database
+from gpuqueue.config import SchedulerConfig
+from gpuqueue.core import JobLifecycle
 from gpuqueue.domain import EventType, Job, JobAttempt, JobSpec, JobStatus, ReservationStatus
 from gpuqueue.exceptions import DatabaseError, DispatchError
-from gpuqueue.hardware.fake import FakeHardwareProvider
-from gpuqueue.telemetry import TelemetryCollector
-
-
-class RecordingDispatcher:
-    def __init__(self) -> None:
-        self.jobs: list[str] = []
-        self.hook: Callable[[Job, JobAttempt], None] = lambda job, attempt: None
-
-    def dispatch(self, job: Job, attempt: JobAttempt) -> None:
-        self.hook(job, attempt)
-        self.jobs.append(job.id)
-
-
-class World:
-    """Everything a scheduling scenario needs."""
-
-    def __init__(
-        self,
-        database: Database,
-        telemetry: TelemetryCollector,
-        provider: FakeHardwareProvider,
-        manager: JobManager,
-        clock: Any,
-    ) -> None:
-        self.database = database
-        self.telemetry = telemetry
-        self.provider = provider
-        self.manager = manager
-        self.clock = clock
-        self.dispatcher = RecordingDispatcher()
-        self.scheduler = self.new_scheduler()
-
-    def new_scheduler(self, config: SchedulerConfig | None = None) -> Scheduler:
-        return Scheduler(
-            self.database,
-            telemetry=self.telemetry.state,
-            resources=ResourceManager(GPUConfig()),
-            dispatcher=self.dispatcher,
-            config=config or SchedulerConfig(),
-            retry_delay=ExecutionConfig().retry_delay,
-            clock=self.clock.utc,
-        )
-
-    def submit(self, gb: float = 1, *, priority: str = "normal", **resources: Any) -> str:
-        spec = JobSpec.model_validate(
-            {"command": ["x"], "priority": priority, "resources": {"vram_gb": gb, **resources}}
-        )
-        job_id = self.manager.submit(spec).id
-        self.clock.advance(0.001)  # Distinct creation times.
-        return job_id
-
-    def tick(self) -> list[str]:
-        self.telemetry.collect_once()
-        return self.scheduler.schedule_once()
-
-    def status(self, job_id: str) -> JobStatus:
-        return self.manager.get(job_id).job.status
-
-    def gpu_of(self, job_id: str) -> str | None:
-        attempt = self.manager.get(job_id).latest_attempt
-        return attempt.gpu_uuid if attempt else None
-
-    def advance(self, job_id: str, *targets: JobStatus) -> None:
-        for target in targets:
-            with self.database.write() as uow:
-                JobLifecycle(uow, now=self.clock.utc()).advance(
-                    job_id, expected=uow.jobs.get(job_id).status, target=target
-                )
-
-    def events(self, job_id: str) -> list[EventType]:
-        with self.database.read() as uow:
-            return [event.event_type for event in uow.events.list_for_job(job_id).items]
-
-    def last_payload(self, job_id: str) -> dict[str, Any]:
-        with self.database.read() as uow:
-            return uow.events.list_for_job(job_id).items[-1].payload
-
-    def held(self) -> list[tuple[str, ReservationStatus]]:
-        with self.database.read() as uow:
-            return [(item.job_id, item.status) for item in uow.reservations.list_held()]
-
-
-@pytest.fixture
-def world(
-    database: Database,
-    telemetry: TelemetryCollector,
-    provider: FakeHardwareProvider,
-    job_manager: JobManager,
-    clock: Any,
-) -> World:
-    return World(database, telemetry, provider, job_manager, clock)
+from tests.scheduler.support import World
 
 
 def test_eligible_job_is_reserved_then_dispatched(world: World) -> None:
@@ -461,7 +368,7 @@ def test_waiting_retry_can_be_hurried_or_cancelled(world: World) -> None:
             uow.gpus.upsert(
                 uuid="GPU-a", current_index=0, name="x", total_memory_mb=9, now=world.clock.utc()
             )
-            lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a")
+            lifecycle.schedule(job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"])
             for expected, target in (
                 (JobStatus.SCHEDULED, JobStatus.FAILED),
                 (JobStatus.FAILED, JobStatus.RETRY_WAIT),

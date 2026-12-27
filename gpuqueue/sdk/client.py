@@ -22,26 +22,36 @@ from gpuqueue.sdk.exceptions import (
     InvalidRequestError,
     InvalidResponseError,
     NotFoundError,
+    PermissionDeniedError,
     ServerError,
     WaitTimeoutError,
 )
 from gpuqueue.sdk.models import (
     GPU,
+    AuditPage,
     EventPage,
     Health,
+    Identity,
     Job,
     JobPage,
     JobReceipt,
+    Key,
+    KeySecret,
     LogChunk,
+    MemoryEstimate,
     Queue,
     SystemInfo,
     SystemMetrics,
     Version,
+    Worker,
+    WorkerToken,
 )
 
 DEFAULT_ENDPOINT: Final = "http://127.0.0.1:8765"
 
 Priority = Literal["low", "normal", "high", "critical"]
+Placement = Literal["any", "pack", "spread", "separate"]
+Role = Literal["monitor", "viewer", "submitter", "admin"]
 GPUSelector = str | int | Sequence[str | int]
 
 _API_PREFIX: Final = "/api/v1"
@@ -51,6 +61,14 @@ _FIRST_RETRY_DELAY_SECONDS: Final = 0.2
 
 class _GPUList(BaseModel):
     items: list[GPU]
+
+
+class _WorkerList(BaseModel):
+    items: list[Worker]
+
+
+class _KeyList(BaseModel):
+    items: list[Key]
 
 
 class GPUQueue:
@@ -123,27 +141,35 @@ class GPUQueue:
         command: Sequence[str | os.PathLike[str]],
         *,
         name: str | None = None,
+        group: str | None = None,
         working_dir: str | os.PathLike[str] | None = None,
         gpu: GPUSelector = "auto",
+        gpu_count: int = 1,
         vram_gb: float | None = None,
         cpu_cores: int | None = None,
         system_ram_gb: float | None = None,
         exclusive: bool = False,
+        placement: Placement = "any",
+        worker: str | None = None,
         priority: Priority = "normal",
         timeout_seconds: int | None = None,
         retries: int = 0,
         termination_grace_seconds: float | None = None,
+        pausable: bool = False,
         environment: Mapping[str, str] | None = None,
         metadata: Mapping[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> JobReceipt:
         """Queue a job.
 
-        ``command`` is a list of arguments and is never interpreted by a shell. It and
-        ``working_dir`` refer to the daemon's machine. ``vram_gb`` is required unless the server
-        allows jobs of unknown size. ``timeout_seconds`` limits how long the job may run, not this
-        call. This request is never repeated automatically; pass an ``idempotency_key`` to be able
-        to repeat it yourself without creating a second job.
+        ``command`` is a list of arguments and is never interpreted by a shell. ``worker`` is the
+        machine to run on: a worker's name, ``local`` for the daemon's own, or ``any``. If it is
+        not given, the server decides, which usually means its own. ``command`` and
+        ``working_dir`` refer to that machine; nothing is copied there. ``vram_gb`` is meant per
+        GPU and required unless the server allows jobs of unknown size. ``timeout_seconds``
+        limits how long the job may run, not this call. This request is never repeated
+        automatically; pass an ``idempotency_key`` to be able to repeat it yourself without
+        creating a second job.
         """
         if isinstance(command, str | bytes | os.PathLike):
             raise TypeError("command must be a list of arguments, for example ['python', 'a.py']")
@@ -153,15 +179,21 @@ class GPUQueue:
             "cpu_cores": cpu_cores,
             "system_ram_gb": system_ram_gb,
             "exclusive": exclusive,
+            # Only if used, so that daemons from before 0.4 still accept everything else.
+            "gpu_count": gpu_count if gpu_count != 1 else None,
+            "placement": placement if placement != "any" else None,
+            "worker": worker,
         }
         execution = {
             "timeout_seconds": timeout_seconds,
             "retries": retries,
             "termination_grace_seconds": termination_grace_seconds,
+            "pausable": pausable or None,
         }
         body = {
             "command": [os.fspath(argument) for argument in command],
             "name": name,
+            "group": group,
             "working_dir": None if working_dir is None else os.fspath(working_dir),
             "resources": _without_none(resources),
             "priority": priority,
@@ -180,6 +212,7 @@ class GPUQueue:
         *,
         status: str | Iterable[str] | None = None,
         priority: Priority | None = None,
+        group: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
         limit: int = 50,
@@ -192,6 +225,7 @@ class GPUQueue:
             {
                 "status": [status] if isinstance(status, str) else status and list(status),
                 "priority": priority,
+                "group": group,
                 "created_after": created_after and created_after.isoformat(),
                 "created_before": created_before and created_before.isoformat(),
                 "limit": limit,
@@ -211,8 +245,26 @@ class GPUQueue:
         """Queue a job that failed, timed out, or was interrupted for another attempt."""
         return self._post(JobReceipt, f"/jobs/{_segment(job_id)}/retry")
 
+    def pause(self, job_id: str) -> JobReceipt:
+        """Hold back a waiting job, or ask a running one to save its work and exit.
+
+        A running job must have been submitted as ``pausable``. It is ``PAUSING`` until its program
+        exits, which nothing forces it to do.
+        """
+        return self._post(JobReceipt, f"/jobs/{_segment(job_id)}/pause")
+
+    def resume(self, job_id: str) -> JobReceipt:
+        """Queue a paused job again, or let a ``PAUSING`` one carry on."""
+        return self._post(JobReceipt, f"/jobs/{_segment(job_id)}/resume")
+
+    def estimate_memory(self, name: str, *, group: str | None = None) -> MemoryEstimate:
+        """Estimate ``vram_gb`` from what completed jobs with this name and group really used."""
+        return self._get(MemoryEstimate, "/estimates/memory", {"name": name, "group": group})
+
     def wait(self, job_id: str, *, timeout: float | None = None, poll_interval: float = 2) -> Job:
         """Poll until the job is over and return it, whether or not it succeeded.
+
+        A paused job is not over.
 
         Raises ``WaitTimeoutError`` after ``timeout`` seconds, without cancelling the job. ``None``
         waits indefinitely, but errors, such as the daemon becoming unreachable, still end the wait.
@@ -296,6 +348,81 @@ class GPUQueue:
     def disable_gpu(self, gpu_uuid: str) -> GPU:
         """Stop assigning jobs to a GPU. Jobs already assigned to it continue."""
         return self._post(GPU, f"/gpus/{_segment(gpu_uuid)}/disable")
+
+    # Workers
+
+    def list_workers(self) -> list[Worker]:
+        """Return the other machines that run jobs for this daemon."""
+        return self._get(_WorkerList, "/workers").items
+
+    def get_worker(self, name: str) -> Worker:
+        return self._get(Worker, f"/workers/{_segment(name)}")
+
+    def add_worker(self, name: str) -> WorkerToken:
+        """Register a worker. Its token is returned only now; ``gpuqueue worker join`` needs it."""
+        return self._post(WorkerToken, "/workers", json={"name": name})
+
+    def renew_worker_token(self, name: str) -> WorkerToken:
+        """Replace a worker's token. The old one stops working at once."""
+        return self._post(WorkerToken, f"/workers/{_segment(name)}/token")
+
+    def enable_worker(self, name: str) -> Worker:
+        return self._post(Worker, f"/workers/{_segment(name)}/enable")
+
+    def disable_worker(self, name: str) -> Worker:
+        """Stop assigning jobs to a worker. Jobs already assigned to it continue."""
+        return self._post(Worker, f"/workers/{_segment(name)}/disable")
+
+    def remove_worker(self, name: str, *, force: bool = False) -> None:
+        """Remove a worker.
+
+        ``force`` also does so while jobs are assigned to it, and declares them interrupted. Only
+        use it if you know that their processes are gone.
+        """
+        response = self._send(
+            "DELETE", f"/workers/{_segment(name)}", params={"force": str(force).lower()}
+        )
+        _raise_for_error(response)
+
+    # Access
+
+    def identity(self) -> Identity:
+        """Return which key this client uses and what it allows."""
+        return self._get(Identity, "/identity")
+
+    def list_keys(self) -> list[Key]:
+        """Return the named keys. The daemon's main key is not among them."""
+        return self._get(_KeyList, "/keys").items
+
+    def add_key(self, name: str, role: Role, *, expires_in_days: float | None = None) -> KeySecret:
+        """Create an API key. It is returned only now."""
+        body = {"name": name, "role": role, "expires_in_days": expires_in_days}
+        return self._post(KeySecret, "/keys", json=_without_none(body))
+
+    def renew_key(self, name: str, *, expires_in_days: float | None = None) -> KeySecret:
+        """Replace a key. The old one stops working at once."""
+        body = _without_none({"expires_in_days": expires_in_days})
+        return self._post(KeySecret, f"/keys/{_segment(name)}/renew", json=body)
+
+    def remove_key(self, name: str) -> None:
+        """Remove a key. It stops working at once; jobs submitted with it carry on."""
+        _raise_for_error(self._send("DELETE", f"/keys/{_segment(name)}"))
+
+    def audit(
+        self,
+        *,
+        actor: str | None = None,
+        action: str | None = None,
+        target: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> AuditPage:
+        """Return what was changed through the API and with which key, newest first."""
+        return self._get(
+            AuditPage,
+            "/audit",
+            {"actor": actor, "action": action, "target": target, "limit": limit, "offset": offset},
+        )
 
     # System
 
@@ -456,6 +583,8 @@ def _raise_for_error(response: httpx.Response) -> None:
         kind = InvalidRequestError
     elif status == 401:
         kind = AuthenticationError
+    elif status == 403:
+        kind = PermissionDeniedError
     elif status == 404:
         kind = NotFoundError
     elif status == 409:

@@ -1,10 +1,13 @@
 """Background telemetry collection."""
 
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
 from gpuqueue.config import GPUConfig
+from gpuqueue.constants import MAX_GPU_UUID_LENGTH
+from gpuqueue.domain.resources import GPU_UUID_PATTERN
 from gpuqueue.exceptions import DatabaseError, HardwareError, HardwareUnavailableError
 from gpuqueue.hardware import HardwareProvider
 from gpuqueue.hardware.discovery import DeviceRegistry
@@ -39,12 +42,14 @@ class TelemetryCollector:
         registry: DeviceRegistry,
         config: GPUConfig,
         *,
+        on_sample: Callable[[HardwareSnapshot], None] | None = None,
         clock: Callable[[], datetime] = _utc_now,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._provider = provider
         self._registry = registry
         self._max_age = config.stale_telemetry_seconds
+        self._on_sample = on_sample
         self._clock = clock
         self._monotonic = monotonic
         # Replaced as one object, so readers see either the old pair or the new one.
@@ -65,6 +70,11 @@ class TelemetryCollector:
         fresh = self._monotonic() - started <= self._max_age
         return TelemetryState(Freshness.FRESH if fresh else Freshness.STALE, snapshot)
 
+    def sample_age(self) -> float | None:
+        """Return the seconds since the latest snapshot was begun."""
+        latest = self._latest
+        return None if latest is None else max(self._monotonic() - latest[0], 0)
+
     def collect_once(self) -> HardwareSnapshot:
         """Run one cycle and publish the result. Not for use while the thread is running."""
         # Age counts from before the first reading, so a slow cycle cannot look recent.
@@ -78,6 +88,12 @@ class TelemetryCollector:
             _log.error("gpu.record_failed", error_code=exc.code, error=exc.message)
         self._latest = (started, snapshot)
         self.history.record(snapshot)
+        if self._on_sample is not None:
+            try:
+                self._on_sample(snapshot)
+            except Exception:
+                # Scheduling depends on telemetry, and must not on what else is made of it.
+                _log.exception("telemetry.listener_failed")
         return snapshot
 
     def start(self) -> None:
@@ -90,14 +106,25 @@ class TelemetryCollector:
     def _sample(self, sampled_at: datetime) -> HardwareSnapshot:
         try:
             discovery = self._provider.discover()
+            usable = [item for item in discovery.devices if _is_valid(item.uuid)]
             return HardwareSnapshot(
                 sampled_at=sampled_at,
-                devices=tuple(self._read(device) for device in discovery.devices),
+                devices=tuple(self._read(device) for device in usable),
                 driver_version=discovery.driver_version,
-                problems=discovery.problems,
+                problems=(
+                    *discovery.problems,
+                    *(
+                        f"The backend reports a GPU with the invalid UUID '{item.uuid}'."
+                        for item in discovery.devices
+                        if item not in usable
+                    ),
+                ),
             )
         except HardwareUnavailableError as exc:
             return HardwareSnapshot(sampled_at=sampled_at, backend_error=exc.message)
+        except Exception as exc:  # The provider can be a plugin, which may do anything.
+            error = f"The GPU backend failed unexpectedly: {type(exc).__name__}: {exc}"
+            return HardwareSnapshot(sampled_at=sampled_at, backend_error=error)
 
     def _read(self, device: DiscoveredGPU) -> DeviceSnapshot:
         try:
@@ -138,3 +165,7 @@ class TelemetryCollector:
         for problem in snapshot.problems:
             if previous is None or problem not in previous.problems:
                 _log.warning("gpu.not_identified", error=problem)
+
+
+def _is_valid(uuid: str) -> bool:
+    return len(uuid) <= MAX_GPU_UUID_LENGTH and bool(re.fullmatch(GPU_UUID_PATTERN, uuid))

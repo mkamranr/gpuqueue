@@ -1,5 +1,6 @@
 """Scheduling core. Independent of HTTP."""
 
+from gpuqueue.core.access import AccessManager
 from gpuqueue.core.dispatch import Dispatcher
 from gpuqueue.core.gpu_manager import GPUDetail, GPUManager
 from gpuqueue.core.job_manager import JobDetail, JobManager
@@ -12,6 +13,7 @@ from gpuqueue.core.statistics import Distribution, Statistics, StatisticsReader
 from gpuqueue.core.working_dir import resolve_working_dir
 
 __all__ = [
+    "AccessManager",
     "Dispatcher",
     "Distribution",
     "GPUDetail",

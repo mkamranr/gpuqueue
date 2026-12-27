@@ -1,4 +1,5 @@
 import { usePolled } from "./api";
+import { gpuLabel } from "./format";
 import { LineChart, type Point } from "./LineChart";
 import { rulerTicks } from "./MemoryMap";
 import { Pending } from "./parts";
@@ -37,7 +38,7 @@ export function LastHour({ gpus }: { gpus: GPUResponse[] }) {
             }));
           return (
             <div className="hour" key={gpu.uuid}>
-              <strong>GPU {gpu.index}</strong>
+              <strong>{gpuLabel(gpu)}</strong>
               <LineChart
                 {...shared}
                 title="Memory in use"

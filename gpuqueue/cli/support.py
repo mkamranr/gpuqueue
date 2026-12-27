@@ -22,6 +22,7 @@ from gpuqueue.sdk import (
     GPUQueueClientError,
     InvalidRequestError,
     NotFoundError,
+    PermissionDeniedError,
     WaitTimeoutError,
 )
 
@@ -56,7 +57,7 @@ class ExitCode(IntEnum):
     USAGE = 2
     """Also produced by Typer itself."""
     CONFIGURATION = 3
-    """Includes a missing or wrong API key."""
+    """Includes a missing or wrong API key, and one that does not allow the request."""
     UNAVAILABLE = 4
     NOT_FOUND = 5
     CONFLICT = 6
@@ -67,6 +68,7 @@ class ExitCode(IntEnum):
 _CLIENT_EXIT_CODES: tuple[tuple[type[GPUQueueClientError], ExitCode], ...] = (
     (InvalidRequestError, ExitCode.USAGE),
     (AuthenticationError, ExitCode.CONFIGURATION),
+    (PermissionDeniedError, ExitCode.CONFIGURATION),
     (APIConnectionError, ExitCode.UNAVAILABLE),
     (NotFoundError, ExitCode.NOT_FOUND),
     (ConflictError, ExitCode.CONFLICT),

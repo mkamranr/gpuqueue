@@ -1,10 +1,12 @@
 """Engine, transaction, and migration behaviour against a real SQLite file."""
 
+import dataclasses
 import os
 import sqlite3
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,6 +16,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from gpuqueue.config import DatabaseConfig
 from gpuqueue.database import Database
@@ -50,7 +53,7 @@ def test_downgrade_removes_everything(database: Database) -> None:
 def test_upgrade_keeps_existing_reservations(database: Database, now: datetime) -> None:
     with database.write() as uow:
         uow.gpus.upsert(uuid="GPU-a", current_index=0, name="T", total_memory_mb=1000, now=now)
-        attempt = uow.attempts.create(uow.jobs.create(SPEC, now=now).id, gpu_uuid="GPU-a")
+        attempt = uow.attempts.create(uow.jobs.create(SPEC, now=now).id, gpu_uuids=["GPU-a"])
         original = uow.reservations.create_pending(
             attempt_id=attempt.id,
             gpu_uuid="GPU-a",
@@ -254,3 +257,81 @@ os.kill(os.getpid(), 9)
     database.dispose()
     assert [job.id for job in page.items] == [result.stdout.strip()]
     assert page.items[0].status is JobStatus.QUEUED
+
+
+def test_upgrade_from_0_3_keeps_the_gpu_of_each_attempt(database: Database, now: datetime) -> None:
+    config = _alembic_config()
+
+    def migrate(change: Callable[..., None], revision: str) -> None:
+        with database.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            change(config, revision)
+
+    with database.write() as uow:
+        for index, uuid in enumerate(("GPU-a", "GPU-b")):
+            uow.gpus.upsert(uuid=uuid, current_index=index, name="T", total_memory_mb=9, now=now)
+        job_id = uow.jobs.create(SPEC, now=now).id
+        kept = uow.attempts.create(job_id, gpu_uuids=["GPU-a"])
+        other = uow.attempts.create(uow.jobs.create(SPEC, now=now).id, gpu_uuids=[])
+    with database.engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM workers")).scalar() == 0
+    migrate(command.downgrade, "0004")
+    with database.engine.connect() as connection:
+        rows = connection.execute(text("SELECT gpu_uuid FROM job_attempts")).scalars()
+        assert set(rows) == {"GPU-a", None}
+    migrate(command.upgrade, "head")
+    with database.write() as uow:
+        assert uow.attempts.get(kept.id) == kept
+        assert uow.attempts.get(other.id) == other
+        assert uow.jobs.get(job_id).spec.group is None
+    # The index that allows one attempt in progress per job must have survived.
+    with pytest.raises(IntegrityError), database.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO job_attempts (id, job_id, attempt_number, status, gpu_uuids_json) "
+                "VALUES ('x', :job, 2, 'RUNNING', '[]')"
+            ),
+            {"job": job_id},
+        )
+
+
+def test_downgrade_refuses_while_workers_have_jobs(database: Database, now: datetime) -> None:
+    with database.write() as uow:
+        uow.workers.register("box", token_hash=f"{1:064}", now=now)
+        uow.gpus.upsert(
+            uuid="GPU-a", current_index=0, name="T", total_memory_mb=9, now=now, worker="box"
+        )
+        attempt = uow.attempts.create(uow.jobs.create(SPEC, now=now).id, gpu_uuids=["GPU-a"])
+    config = _alembic_config()
+
+    def downgrade() -> None:
+        with database.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.downgrade(config, "0005")
+
+    with pytest.raises(RuntimeError, match="assigned to workers"):
+        downgrade()
+    with database.read() as uow:
+        assert uow.attempts.get(attempt.id).worker == "box"
+        assert uow.workers.get("box").name == "box"
+    with database.engine.begin() as connection:
+        connection.execute(text("UPDATE job_attempts SET status = 'COMPLETED'"))
+    downgrade()
+
+
+def test_upgrade_from_0_5_keeps_jobs(database: Database, now: datetime) -> None:
+    config = _alembic_config()
+
+    def migrate(change: Callable[..., None], revision: str) -> None:
+        with database.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            change(config, revision)
+
+    with database.write() as uow:
+        job = uow.jobs.create(SPEC, now=now, submitted_by="alice")
+        attempt = uow.attempts.create(job.id, gpu_uuids=[])
+    migrate(command.downgrade, "0006")
+    migrate(command.upgrade, "head")
+    with database.read() as uow:
+        assert uow.jobs.get(job.id) == dataclasses.replace(job, submitted_by=None)
+        assert uow.attempts.get(attempt.id) == attempt

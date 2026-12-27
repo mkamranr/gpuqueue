@@ -6,7 +6,8 @@ GPUQueue needs Linux and the NVIDIA driver. Check the driver first:
 nvidia-smi
 ```
 
-Choose one of:
+To add another machine to a daemon that already runs, install it natively and see [Several machines](workers.md). Otherwise choose
+one of:
 
 - [**Native**](#native): jobs use the Python environments you already have on the machine. Simplest for most uses.
 - [**Docker**](#docker): jobs run inside the container, so everything they need must be in the image or mounted.
@@ -60,11 +61,13 @@ Check it. `GPU backend` must say `ok`:
 sudo -H -u gpuqueue gpuqueue status
 ```
 
-To use it from your own account, give yourself the key. Whoever has it can run commands as `gpuqueue`:
+To use it from your own account, make yourself a [key](security.md#keys-and-roles). Whoever has it can run commands as `gpuqueue`:
 
 ```bash
-export GPUQUEUE_API_KEY="$(sudo cat /var/lib/gpuqueue/.local/share/gpuqueue/api_key)"
+export GPUQUEUE_API_KEY="$(sudo -H -u gpuqueue gpuqueue key add me --role admin)"
 ```
+
+[Monitoring](observability.md) has alerts and a dashboard for the service.
 
 ```bash
 gpuqueue submit --vram 1 --working-dir /tmp -- nvidia-smi
@@ -118,6 +121,10 @@ Mount projects and models as volumes. They must be readable, and outputs writabl
 
 ## Upgrading
 
+Read the [changelog](../CHANGELOG.md) first. From 1.0 on, only a new major version can [break](compatibility.md) how you use it.
+
+With [workers](workers.md), upgrade the daemon and all of them. Stopping a worker stops its jobs, too.
+
 Wait for running jobs to finish, because stopping the daemon stops them. Queued jobs are kept. Then install the new version
 the same way and restart. The database is upgraded at startup, which an older version cannot undo, so back it up first.
 
@@ -129,4 +136,6 @@ The database can be copied while the daemon runs, but only with SQLite's own too
 sudo -u gpuqueue python3 -c "import sqlite3; sqlite3.connect('/var/lib/gpuqueue/.local/share/gpuqueue/gpuqueue.db').backup(sqlite3.connect('/var/lib/gpuqueue/backup.db'))"
 ```
 
-The copy contains the environment variables of all jobs, which may be secret.
+The copy contains the environment variables of all jobs, which may be secret. To restore it, stop the daemon, put the copy in place of
+`gpuqueue.db`, delete `gpuqueue.db-wal` and `gpuqueue.db-shm`, and start the daemon. Jobs that were running when it was made become
+`INTERRUPTED`.

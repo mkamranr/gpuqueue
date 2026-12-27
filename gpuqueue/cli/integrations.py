@@ -40,7 +40,8 @@ def with_server(
     """Start a server, run a client against it, and stop the server. For use inside a job.
 
     In both commands, {port} and {url} are replaced by the address that the server must use, and
-    {gpu_fraction} by the job's share of its GPU.
+    {gpu_count} by the number of the job's GPUs. In SERVER, {gpu_fraction} is the job's share of the
+    memory of its GPU.
     """
     from gpuqueue.integrations.server import IntegrationError, run_with_server
 

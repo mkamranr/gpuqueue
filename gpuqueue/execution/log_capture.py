@@ -8,6 +8,7 @@ dropped.
 
 import os
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,6 +90,7 @@ class LogStore:
     def __init__(self, directory: Path, *, max_bytes: int) -> None:
         self._directory = directory
         self._max_bytes = max_bytes
+        self._appending = threading.Lock()
 
     def create(self, relative_path: str) -> LogWriter:
         """Raises ``OSError`` if the directory cannot be created."""
@@ -102,6 +104,12 @@ class LogStore:
 
     def read(self, relative_path: str, *, offset: int, limit: int) -> LogChunk:
         """Return up to ``limit`` bytes of output from ``offset``."""
+        start, data, end = self.read_bytes(relative_path, offset=offset, limit=limit)
+        data = _without_partial_character(data)
+        return LogChunk(data.decode(errors="replace"), start, start + len(data), end)
+
+    def read_bytes(self, relative_path: str, *, offset: int, limit: int) -> tuple[int, bytes, int]:
+        """Return where the output starts, the output itself, and how much there is overall."""
         prefix = self._directory / relative_path
         # A segment can be dropped between being listed and opened; the list is then out of date.
         for _ in range(5):
@@ -109,7 +117,39 @@ class LogStore:
                 return _read(prefix, offset=offset, limit=limit)
             except FileNotFoundError:
                 continue
-        return LogChunk("", offset, offset, offset)
+        return offset, b"", offset
+
+    def append(self, relative_path: str, *, offset: int, data: bytes) -> int:
+        """Add output that was captured elsewhere, and return how much there is afterwards.
+
+        Output that is here already is not added again, so repeating a call is harmless. If some
+        is missing before ``offset``, it was dropped where it was captured, and what is here is
+        dropped as well, because only the end of the output is kept. Raises ``OSError``.
+        """
+        prefix = self._directory / relative_path
+        with self._appending:
+            segments = _segments(prefix)
+            end = segments[-1][0] + segments[-1][1].stat().st_size if segments else 0
+            if offset > end:
+                for _, path in segments:
+                    path.unlink()
+                segments, end = [], offset
+            data = data[end - offset :]
+            segment_bytes = max(self._max_bytes // _SEGMENTS_KEPT, 1)
+            prefix.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            while data:
+                if not segments or end - segments[-1][0] >= segment_bytes:
+                    segments.append((end, Path(f"{prefix}.{end}.log")))
+                start, path = segments[-1]
+                part = data[: segment_bytes - (end - start)]
+                descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(descriptor, "wb") as file:
+                    file.write(part)
+                end += len(part)
+                data = data[len(part) :]
+                while len(segments) > _SEGMENTS_KEPT:
+                    segments.pop(0)[1].unlink(missing_ok=True)
+            return end
 
     def delete(self, relative_path: str) -> None:
         """Delete a log, and the directories that held it once they are empty."""
@@ -147,10 +187,10 @@ def _segments(prefix: Path) -> list[tuple[int, Path]]:
     )
 
 
-def _read(prefix: Path, *, offset: int, limit: int) -> LogChunk:
+def _read(prefix: Path, *, offset: int, limit: int) -> tuple[int, bytes, int]:
     segments = _segments(prefix)
     if not segments:
-        return LogChunk("", 0, 0, 0)
+        return 0, b"", 0
     last_start, last_path = segments[-1]
     end = last_start + last_path.stat().st_size
     start = min(max(offset, segments[0][0]), end)
@@ -164,8 +204,7 @@ def _read(prefix: Path, *, offset: int, limit: int) -> LogChunk:
             with path.open("rb") as file:
                 file.seek(position - segment_start)
                 data += file.read(wanted)
-    data = _without_partial_character(data)
-    return LogChunk(data.decode(errors="replace"), start, start + len(data), end)
+    return start, data, end
 
 
 def _without_partial_character(data: bytes) -> bytes:

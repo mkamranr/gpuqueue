@@ -18,6 +18,9 @@ class JobStatus(StrEnum):
     SCHEDULED = "SCHEDULED"
     STARTING = "STARTING"
     RUNNING = "RUNNING"
+    PAUSING = "PAUSING"
+    """Asked to save its work and exit. It still runs, and may finish instead."""
+    PAUSED = "PAUSED"
     CANCELLING = "CANCELLING"
     RETRY_WAIT = "RETRY_WAIT"
     COMPLETED = "COMPLETED"
@@ -37,6 +40,9 @@ class AttemptStatus(StrEnum):
     SCHEDULED = "SCHEDULED"
     STARTING = "STARTING"
     RUNNING = "RUNNING"
+    PAUSING = "PAUSING"
+    PAUSED = "PAUSED"
+    """Over: the job continues in another attempt, unlike the job itself."""
     CANCELLING = "CANCELLING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
@@ -46,7 +52,7 @@ class AttemptStatus(StrEnum):
 
     @property
     def is_terminal(self) -> bool:
-        return JobStatus(self.value).is_terminal
+        return self is AttemptStatus.PAUSED or JobStatus(self.value).is_terminal
 
 
 class ReservationStatus(StrEnum):
@@ -82,6 +88,18 @@ class JobPriority(IntEnum):
             raise ValueError(f"priority must be one of: {choices}") from None
 
 
+class Placement(StrEnum):
+    """Which GPUs suit a job, given where other jobs of its group are."""
+
+    ANY = "any"
+    PACK = "pack"
+    """Prefer GPUs that the group already uses."""
+    SPREAD = "spread"
+    """Prefer GPUs that the group does not use."""
+    SEPARATE = "separate"
+    """Never share a GPU with the group; wait instead."""
+
+
 class LogStream(StrEnum):
     STDOUT = "stdout"
     STDERR = "stderr"
@@ -98,14 +116,14 @@ TERMINAL_JOB_STATUSES: Final = frozenset(
 )
 
 # Section 9.2 of the specification. Entries marked (*) are not in its table but are required by
-# other parts of it; docs/architecture.md explains each one.
+# other parts of it; docs/architecture.md explains each one. Pausing was added later, in 0.4.
 JOB_TRANSITIONS: Final[Mapping[JobStatus, frozenset[JobStatus]]] = MappingProxyType(
     {
         JobStatus.QUEUED: frozenset(
-            {JobStatus.WAITING, JobStatus.SCHEDULED, JobStatus.CANCELLED},
+            {JobStatus.WAITING, JobStatus.SCHEDULED, JobStatus.PAUSED, JobStatus.CANCELLED},
         ),
         JobStatus.WAITING: frozenset(
-            {JobStatus.SCHEDULED, JobStatus.CANCELLED},  # (*) CANCELLED
+            {JobStatus.SCHEDULED, JobStatus.PAUSED, JobStatus.CANCELLED},  # (*) CANCELLED
         ),
         JobStatus.SCHEDULED: frozenset(
             {
@@ -127,16 +145,29 @@ JOB_TRANSITIONS: Final[Mapping[JobStatus, frozenset[JobStatus]]] = MappingProxyT
             {
                 JobStatus.COMPLETED,
                 JobStatus.FAILED,
+                JobStatus.PAUSING,
                 JobStatus.CANCELLING,
                 JobStatus.TIMED_OUT,
                 JobStatus.INTERRUPTED,  # (*)
             }
         ),
+        JobStatus.PAUSING: frozenset(
+            {
+                JobStatus.PAUSED,
+                JobStatus.RUNNING,  # The request was withdrawn in time.
+                JobStatus.COMPLETED,
+                JobStatus.FAILED,
+                JobStatus.CANCELLING,
+                JobStatus.TIMED_OUT,
+                JobStatus.INTERRUPTED,
+            }
+        ),
+        JobStatus.PAUSED: frozenset({JobStatus.QUEUED, JobStatus.CANCELLED}),
         JobStatus.CANCELLING: frozenset(
             {JobStatus.CANCELLED, JobStatus.FAILED, JobStatus.INTERRUPTED},  # (*) INTERRUPTED
         ),
         JobStatus.RETRY_WAIT: frozenset(
-            {JobStatus.QUEUED, JobStatus.CANCELLED},  # (*) CANCELLED
+            {JobStatus.QUEUED, JobStatus.PAUSED, JobStatus.CANCELLED},  # (*) CANCELLED
         ),
         JobStatus.FAILED: frozenset({JobStatus.RETRY_WAIT}),
         JobStatus.TIMED_OUT: frozenset({JobStatus.RETRY_WAIT}),
@@ -152,7 +183,7 @@ ATTEMPT_TRANSITIONS: Final[Mapping[AttemptStatus, frozenset[AttemptStatus]]] = M
         status: frozenset(
             AttemptStatus(target.value)
             for target in JOB_TRANSITIONS[JobStatus(status.value)]
-            if target.value in AttemptStatus
+            if target.value in AttemptStatus and not status.is_terminal
         )
         for status in AttemptStatus
     }

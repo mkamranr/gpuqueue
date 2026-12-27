@@ -1,6 +1,6 @@
 """Schemas for GPU endpoints."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Self
@@ -70,8 +70,10 @@ class GPUReservationsResponse(BaseModel):
 
 class GPUResponse(BaseModel):
     uuid: str
+    worker: str | None
+    """The worker that has it, or null for the daemon's own machine."""
     index: int
-    """Last observed index. It can change; use the UUID as the identity."""
+    """Last observed index in its machine. It can change; use the UUID as the identity."""
     name: str
     total_memory_mb: int
     enabled: bool
@@ -82,9 +84,11 @@ class GPUResponse(BaseModel):
 
     @classmethod
     def build(cls, detail: GPUDetail, state: TelemetryState) -> Self:
+        """``state`` is that of the whole fleet."""
         device, held = detail.device, detail.reservations
         return cls(
             uuid=device.uuid,
+            worker=device.worker,
             index=device.current_index,
             name=device.name,
             total_memory_mb=device.total_memory_mb,
@@ -95,7 +99,7 @@ class GPUResponse(BaseModel):
                 declared_memory_mb=sum(item.reserved_memory_mb or 0 for item in held),
                 exclusive=any(item.exclusive for item in held),
             ),
-            telemetry=GPUTelemetryResponse.build(device.uuid, state),
+            telemetry=GPUTelemetryResponse.build(device.uuid, state.of(device.worker)),
         )
 
 
@@ -128,8 +132,10 @@ class GPUHistoryResponse(BaseModel):
 
     @classmethod
     def build(
-        cls, uuids: Sequence[str], samples: Sequence[HistorySample], *, interval_seconds: float
+        cls, samples: Mapping[str, Sequence[HistorySample]], *, interval_seconds: float
     ) -> Self:
+        """``samples`` are those of the GPU's machine, by the GPU's UUID."""
+
         def convert(uuid: str, sample: HistorySample) -> GPUHistorySample:
             metrics = sample.metrics.get(uuid)
             if metrics is None:
@@ -145,7 +151,7 @@ class GPUHistoryResponse(BaseModel):
         return cls(
             sample_interval_seconds=interval_seconds,
             items=[
-                GPUHistory(uuid=uuid, samples=[convert(uuid, sample) for sample in samples])
-                for uuid in uuids
+                GPUHistory(uuid=uuid, samples=[convert(uuid, sample) for sample in items])
+                for uuid, items in samples.items()
             ],
         )

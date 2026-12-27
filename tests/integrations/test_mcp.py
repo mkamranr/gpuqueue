@@ -13,14 +13,16 @@ from mcp.types import TextContent
 
 from gpuqueue.integrations.mcp import MAX_OUTPUT_CHARACTERS, create_server
 from gpuqueue.sdk import GPUQueue
-from tests.integration.conftest import endpoint  # noqa: F401 - a fixture
+from tests.integration.conftest import endpoint, gpu_uuids  # noqa: F401 - a fixture
 from tests.integration.support import KEY
 
 pytestmark = pytest.mark.anyio
 
 READ_ONLY = {
+    "estimate_memory",
     "get_queue",
     "list_gpus",
+    "list_workers",
     "list_jobs",
     "get_job",
     "get_job_events",
@@ -81,7 +83,9 @@ async def failure_or_unknown(client: Client) -> None:
 
 async def test_a_job_from_submission_to_output(client: Client, tmp_path: Path) -> None:
     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    assert set(tools) == READ_ONLY | {"submit_job", "cancel_job", "retry_job"}
+    assert set(tools) == READ_ONLY | {
+        *("submit_job", "cancel_job", "retry_job", "pause_job", "resume_job")
+    }
     hints = tools["cancel_job"].annotations
     assert hints
     assert hints.destructive_hint

@@ -73,7 +73,8 @@ def run_with_server(
     """Run ``client`` while ``server`` does, and return the client's exit code."""
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    values = {"{port}": str(port), "{url}": url}
+    gpu_count = os.environ.get("GPUQUEUE_GPU_COUNT", "1")
+    values = {"{port}": str(port), "{url}": url, "{gpu_count}": gpu_count}
     if any("{gpu_fraction}" in argument for argument in server):
         share = read_memory_share()
         if share is None:

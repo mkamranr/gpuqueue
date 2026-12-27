@@ -19,10 +19,13 @@ class DeviceRegistry:
         self,
         database: Database,
         *,
+        worker: str | None = None,
         refresh_interval_seconds: float = 60,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``worker`` is the machine that has the devices, if not the daemon's own."""
         self._database = database
+        self._worker = worker
         self._refresh_interval = refresh_interval_seconds
         self._monotonic = monotonic
         self._written: tuple[DiscoveredGPU, ...] = ()
@@ -40,6 +43,7 @@ class DeviceRegistry:
                     name=device.name,
                     total_memory_mb=device.total_memory_mb,
                     now=now,
+                    worker=self._worker,
                 )
         self._written = devices
         self._written_at = self._monotonic()

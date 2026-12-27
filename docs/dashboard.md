@@ -6,9 +6,13 @@ The daemon serves a web page at its own address, by default <http://127.0.0.1:87
 cat ~/.local/share/gpuqueue/api_key
 ```
 
+It works with every key but those of the role `monitor`, and offers only what the [role](security.md#keys-and-roles) allows. A key with the
+role `viewer` suits a screen on the wall.
+
 - **Overview** draws every GPU and every waiting job to one scale, in gigabytes, so you can see what would fit where. Below each
   GPU is the memory that is really in use, and why each job is waiting. Further down is the last hour of memory use and load.
-- **Jobs** lists all jobs. A job's page follows its output, tells what happened to it, and can stop it or try it again.
+  With [workers](workers.md), the GPUs are listed by machine, and you can turn a whole machine off for new jobs.
+- **Jobs** lists all jobs. A job's page follows its output, tells what happened to it, and can stop, pause, or resume it, or try it again.
 - **History** shows how jobs ended on each day, how long they waited and ran, and how much each GPU was used.
 
 Jobs are submitted with the [command line](cli.md), [SDK](sdk.md), or [API](api.md), not on the page.

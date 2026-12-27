@@ -14,6 +14,7 @@ from gpuqueue.sdk.exceptions import (
     InvalidRequestError,
     InvalidResponseError,
     NotFoundError,
+    PermissionDeniedError,
     ServerError,
     WaitTimeoutError,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "JobReceipt",
     "JobStatus",
     "NotFoundError",
+    "PermissionDeniedError",
     "Priority",
     "ServerError",
     "WaitTimeoutError",

@@ -87,7 +87,7 @@ class Bench:
     def schedule(self, job_id: str) -> tuple[Job, JobAttempt]:
         with self.database.write() as uow:
             return JobLifecycle(uow, now=datetime.now(UTC)).schedule(
-                job_id, expected=JobStatus.QUEUED, gpu_uuid="GPU-a"
+                job_id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-a"]
             )
 
     def start(self, code: str = "", **options: Any) -> str:

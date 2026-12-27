@@ -8,14 +8,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from gpuqueue.api.middleware import REQUEST_ID_HEADER
 from gpuqueue.api.schemas.common import ErrorBody, ErrorResponse
 from gpuqueue.exceptions import (
     AuthenticationError,
     ConflictError,
     GPUQueueError,
     InvalidJobError,
+    InvalidKeyError,
     InvalidTransitionError,
+    InvalidWorkerError,
     NotFoundError,
+    PermissionDeniedError,
 )
 from gpuqueue.logging import get_logger
 
@@ -23,10 +27,13 @@ _log = get_logger("api")
 
 _STATUS_BY_ERROR: tuple[tuple[type[GPUQueueError], HTTPStatus], ...] = (
     (AuthenticationError, HTTPStatus.UNAUTHORIZED),
+    (PermissionDeniedError, HTTPStatus.FORBIDDEN),
     (NotFoundError, HTTPStatus.NOT_FOUND),
     (ConflictError, HTTPStatus.CONFLICT),
     (InvalidTransitionError, HTTPStatus.CONFLICT),
     (InvalidJobError, HTTPStatus.BAD_REQUEST),
+    (InvalidKeyError, HTTPStatus.BAD_REQUEST),
+    (InvalidWorkerError, HTTPStatus.BAD_REQUEST),
 )
 
 
@@ -68,14 +75,20 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def _http(_request: Request, exc: HTTPException) -> JSONResponse:
         status = HTTPStatus(exc.status_code)
-        response = _respond(status, status.name, str(exc.detail))
+        # Python has renamed this status, and codes must stay the same.
+        too_large = status == HTTPStatus(413)
+        code = "REQUEST_TOO_LARGE" if too_large else status.name
+        response = _respond(status, code, str(exc.detail))
         response.headers.update(exc.headers or {})
         return response
 
     @app.exception_handler(Exception)
-    async def _unexpected(_request: Request, _exc: Exception) -> JSONResponse:
+    async def _unexpected(request: Request, _exc: Exception) -> JSONResponse:
         # Starlette re-raises after responding, so the server logs the traceback.
-        return _internal_error()
+        response = _internal_error()
+        # This is sent from outside the middleware that does so otherwise.
+        response.headers[REQUEST_ID_HEADER] = request.state.request_id
+        return response
 
 
 def _internal_error() -> JSONResponse:

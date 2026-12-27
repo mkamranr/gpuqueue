@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { useAction, usePolled } from "./api";
+import { useAction, usePolled, useRights } from "./api";
 import {
   canCancel,
+  canPause,
+  canResume,
   canRetry,
   commandLine,
   describeEvent,
   duration,
+  gigabytes,
+  gpuList,
+  gpuNames,
   hasEnded,
   jobTitle,
   moment,
@@ -23,8 +28,9 @@ export function JobPage({ id }: { id: string }) {
   const events = usePolled<EventListResponse>(`${path}/events?limit=500`, interval);
   const gpus = usePolled<GPUListResponse>("/gpus", null);
   const action = useAction();
+  const rights = useRights();
   const [confirming, setConfirming] = useState(false);
-  const now = useTicking(job.data?.status === "RUNNING");
+  const now = useTicking(["RUNNING", "PAUSING"].includes(job.data?.status ?? ""));
 
   if (job.data && hasEnded(job.data.status) !== settled) setSettled(!settled);
   if (!job.data) {
@@ -37,10 +43,11 @@ export function JobPage({ id }: { id: string }) {
     );
   }
   const { data } = job;
+  const mayChange = rights.job(data.submitted_by);
   const attempt = data.latest_attempt;
-  const names = new Map(gpus.data?.items.map((gpu) => [gpu.uuid, `GPU ${gpu.index}`]));
+  const names = gpuNames(gpus.data?.items ?? []);
 
-  async function send(change: "cancel" | "retry") {
+  async function send(change: "cancel" | "retry" | "pause" | "resume") {
     setConfirming(false);
     if (await action.run(`${path}/${change}`)) {
       job.refresh();
@@ -48,19 +55,35 @@ export function JobPage({ id }: { id: string }) {
     }
   }
 
-  const gpu = data.resources.gpu;
+  const { gpu, gpu_count, exclusive, placement, worker } = data.resources;
+  const settings = [
+    worker === "any" ? "on any machine" : worker && worker !== "local" && `on ${worker}`,
+    exclusive && "alone",
+    placement !== "any" && `placement: ${placement}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const wanted =
     gpu === "auto"
-      ? "any GPU"
+      ? gpu_count > 1
+        ? "any GPUs"
+        : "any GPU"
       : (Array.isArray(gpu) ? gpu : [gpu])
           .map((item) => (typeof item === "number" ? `GPU ${item}` : (names.get(item) ?? item)))
           .join(" or ");
+  const each = gpu_count > 1 ? ` on each of ${gpu_count} GPUs, from` : " on";
   const memory = data.resources.vram_gb === null ? "All memory" : `${data.resources.vram_gb} GB`;
   const facts: [string, string | null][] = [
-    ["Asked for", `${memory} on ${wanted}${data.resources.exclusive ? ", alone" : ""}`],
-    ["GPU", attempt?.gpu_uuid ? (names.get(attempt.gpu_uuid) ?? attempt.gpu_uuid) : null],
+    ["Asked for", `${memory}${each} ${wanted}${settings && `, ${settings}`}`],
+    ["GPU", (attempt && gpuList(attempt.gpu_uuids, names)) || null],
+    [
+      gpu_count > 1 ? "Most used per GPU" : "Most used",
+      data.peak_memory_mb === null ? null : gigabytes(data.peak_memory_mb),
+    ],
+    ["Group", data.group],
     ["Priority", data.priority],
     ["Submitted", moment(data.created_at)],
+    ["Submitted with", data.submitted_by && `the key "${data.submitted_by}"`],
     ["Started", attempt?.started_at ? moment(attempt.started_at) : null],
     [
       "Ran for",
@@ -91,13 +114,16 @@ export function JobPage({ id }: { id: string }) {
           <h1>{jobTitle(data)}</h1>
           <p className="lede">
             <Status status={data.status} />
-            {data.status === "RUNNING" && <Progress percent={data.progress_percent} />}
+            {["RUNNING", "PAUSING", "PAUSED"].includes(data.status) && (
+              <Progress percent={data.progress_percent} />
+            )}
             {data.status === "RUNNING" && data.progress_message}
             {data.status === "RETRY_WAIT" && data.retry_at && `at ${moment(data.retry_at)}`}
+            {data.status === "PAUSING" && "Waiting for it to save its work"}
           </p>
         </div>
         <div className="actions">
-          {confirming ? (
+          {!mayChange ? null : confirming ? (
             <>
               <span>Stop this job? Its unsaved work is lost.</span>
               <button type="button" className="danger" onClick={() => send("cancel")}>
@@ -112,6 +138,16 @@ export function JobPage({ id }: { id: string }) {
               {canRetry(data.status) && (
                 <button type="button" disabled={action.busy} onClick={() => send("retry")}>
                   {data.status === "RETRY_WAIT" ? "Try again now" : "Try again"}
+                </button>
+              )}
+              {canPause(data) && (
+                <button type="button" disabled={action.busy} onClick={() => send("pause")}>
+                  Pause
+                </button>
+              )}
+              {canResume(data.status) && (
+                <button type="button" disabled={action.busy} onClick={() => send("resume")}>
+                  {data.status === "PAUSING" ? "Do not pause" : "Resume"}
                 </button>
               )}
               {canCancel(data.status) && (

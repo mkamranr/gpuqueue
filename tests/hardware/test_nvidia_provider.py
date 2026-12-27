@@ -22,6 +22,7 @@ class ScriptedNVML:
         self.sessions = 0
         self.initialised = False
         self.free = 20 * GB
+        self.old_driver = False
 
     def fail(self, function: str, code: int, handle: int | None = None) -> None:
         self.errors[function, handle] = code
@@ -71,6 +72,19 @@ class ScriptedNVML:
         self._check("nvmlDeviceGetMemoryInfo", handle)
         return SimpleNamespace(total=24 * GB, used=24 * GB - self.free, free=self.free)
 
+    def nvmlDeviceGetComputeRunningProcesses(self, handle: int) -> Any:
+        self._check("nvmlDeviceGetComputeRunningProcesses", handle)
+        if self.old_driver:
+            raise pynvml.NVMLLibraryMismatchError("Unversioned function called.")
+        return self.nvmlDeviceGetComputeRunningProcesses_v2(handle)
+
+    def nvmlDeviceGetComputeRunningProcesses_v2(self, handle: int) -> Any:
+        self._check("nvmlDeviceGetComputeRunningProcesses_v2", handle)
+        return [
+            SimpleNamespace(pid=10, usedGpuMemory=3 * GB + 1),
+            SimpleNamespace(pid=11, usedGpuMemory=None),  # As in some containers.
+        ]
+
     def nvmlDeviceGetUtilizationRates(self, handle: int) -> Any:
         self._check("nvmlDeviceGetUtilizationRates", handle)
         return SimpleNamespace(gpu=70, memory=30)
@@ -107,6 +121,7 @@ def test_discovery_and_metrics(nvml: ScriptedNVML, nvidia: NvidiaNVMLProvider) -
         memory_utilization_percent=30,
         temperature_celsius=60,
         power_watts=250.5,
+        process_memory_mb={10: 3073},
     )
 
 
@@ -128,6 +143,7 @@ def test_free_memory_rounds_down_and_used_rounds_up(
         ),
         ("nvmlDeviceGetTemperature", ["temperature_celsius"]),
         ("nvmlDeviceGetPowerUsage", ["power_watts"]),
+        ("nvmlDeviceGetComputeRunningProcesses", ["process_memory_mb"]),
         ("nvmlDeviceGetMemoryInfo", ["used_memory_mb", "free_memory_mb"]),
     ],
 )
@@ -216,3 +232,17 @@ def test_close_is_repeatable(nvml: ScriptedNVML, nvidia: NvidiaNVMLProvider) -> 
     nvidia.close()
     nvidia.close()
     assert not nvml.initialised
+
+
+@pytest.mark.parametrize("has_older_call", [True, False])
+def test_an_old_driver_costs_at_most_the_memory_of_processes(
+    nvml: ScriptedNVML, nvidia: NvidiaNVMLProvider, has_older_call: bool
+) -> None:
+    """The library reports this with an exception that is not an ``NVMLError``."""
+    nvidia.discover()
+    nvml.old_driver = True
+    if not has_older_call:
+        nvml.fail("nvmlDeviceGetComputeRunningProcesses_v2", pynvml.NVML_ERROR_FUNCTION_NOT_FOUND)
+    metrics = nvidia.get_metrics("GPU-0")
+    assert metrics.free_memory_mb == 20 * 1024
+    assert metrics.process_memory_mb == ({10: 3073} if has_older_call else None)

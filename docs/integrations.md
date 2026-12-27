@@ -48,7 +48,28 @@ print(suggest_vram_gb())  # at the end: a value for --vram next time
 - `suggest_vram_gb()` is based on the most that PyTorch held in this run. Larger inputs can need more.
 - Progress is sent at most once a second, and a failure to send it never disturbs the job.
 
+- With several GPUs, the limit applies to each, and the suggestion is per GPU.
+
 A complete script: [`examples/pytorch/train_with_helpers.py`](../examples/pytorch/train_with_helpers.py).
+
+### Pausing
+
+A program that can save its work and continue from it can give up its GPU [when asked](scheduler.md#pausing):
+
+```python
+import sys
+from gpuqueue.integrations.job import PAUSED_EXIT_CODE, pause_requested
+
+state = load_checkpoint_if_there_is_one()
+for step in range(state.step, steps):
+    ...
+    if pause_requested():  # asks the daemon at most once a second
+        save_checkpoint(state)
+        sys.exit(PAUSED_EXIT_CODE)
+```
+
+Submit it with `--pausable`. When it is resumed, the same command runs again. A complete program, which writes its state so that a
+crash cannot damage it: [`examples/pausing/count.py`](../examples/pausing/count.py).
 
 ## ComfyUI
 
@@ -113,6 +134,7 @@ client's exit code, or fails if the server ends first.
 | In either command | Becomes |
 | --- | --- |
 | `{port}`, `{url}` | The port, and `http://127.0.0.1:PORT`. The client also gets the latter as `GPUQUEUE_SERVER_URL` |
+| `{gpu_count}` | The number of the job's GPUs, for example for vLLM's `--tensor-parallel-size` |
 | `{gpu_fraction}` (server only) | The job's share of its GPU, such as `0.666` |
 
 `--ready` is the path that answers once the server is ready, by default `/health`, which suits vLLM and llama.cpp's
@@ -153,10 +175,13 @@ Other programs take the same command in their own configuration:
 
 The agent can then see the queue and why jobs wait, GPUs, jobs, their history and output, and wait for a job.
 
-With `--allow-changes` it can also submit, cancel, and retry jobs.
+It can also estimate how much memory a job needs. With `--allow-changes` it can submit, cancel, retry, pause, and resume jobs.
 
 > **Submitting means running any command as the daemon's user.** An agent can be misled by what it reads, including the output of
 > jobs. Use `--allow-changes` only with a program that asks you before each action, or where you would let the agent use a shell.
+
+For an agent that must not change anything, set `GPUQUEUE_API_KEY` to a [key](security.md#keys-and-roles) with the role `viewer`. The daemon then
+refuses changes whatever the agent tries.
 
 The address and key are found as for [every other command](cli.md#connecting).
 

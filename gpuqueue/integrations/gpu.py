@@ -29,15 +29,18 @@ class MemoryShare:
 
 def read_memory_share() -> MemoryShare | None:
     """Return ``None`` if this is not a job, it declared no memory, or the GPU cannot be read."""
-    reserved, uuid = reserved_memory_mb(), os.environ.get("CUDA_VISIBLE_DEVICES")
-    if reserved is None or not uuid:
+    reserved, visible = reserved_memory_mb(), os.environ.get("CUDA_VISIBLE_DEVICES")
+    if reserved is None or not visible:
         return None
     provider = create_provider(GPUConfig())
     try:
-        device = next((d for d in provider.discover().devices if d.uuid == uuid), None)
-        if device is None:
+        uuids = visible.split(",")
+        devices = [device for device in provider.discover().devices if device.uuid in uuids]
+        if not devices:
             return None
-        free = provider.get_metrics(uuid).free_memory_mb
+        # Of several, the largest: a fraction of it is within the promise on all of them.
+        device = max(devices, key=lambda item: item.total_memory_mb)
+        free = provider.get_metrics(device.uuid).free_memory_mb
     except GPUQueueError:
         return None
     finally:

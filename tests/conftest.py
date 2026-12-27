@@ -8,6 +8,7 @@ import pytest
 from gpuqueue.api.dependencies import Components
 from gpuqueue.config import DatabaseConfig, ExecutionConfig, GPUConfig, SchedulerConfig, Settings
 from gpuqueue.core import (
+    AccessManager,
     GPUManager,
     JobManager,
     ProgressTokens,
@@ -21,6 +22,7 @@ from gpuqueue.hardware.discovery import DeviceRegistry
 from gpuqueue.hardware.fake import FakeHardwareProvider
 from gpuqueue.metrics import RuntimeMetrics
 from gpuqueue.telemetry import TelemetryCollector
+from gpuqueue.workers import WorkerHub, WorkerManager
 from tests.execution.bench import Bench
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -117,9 +119,20 @@ def components(
     telemetry: TelemetryCollector,
     job_manager: JobManager,
     clock: ManualClock,
+    progress_tokens: ProgressTokens,
     tmp_path: Path,
 ) -> Components:
     """What the API runs on, without any background activity."""
+    logs = LogStore(tmp_path / "logs", max_bytes=1000)
+    hub = WorkerHub(
+        database,
+        settings=Settings(),
+        logs=logs,
+        progress_tokens=progress_tokens,
+        local_telemetry=telemetry.state,
+        clock=clock.utc,
+        monotonic=clock.monotonic,
+    )
     return Components(
         settings=Settings(),
         database=database,
@@ -134,9 +147,12 @@ def components(
             clock=clock.utc,
         ),
         statistics=StatisticsReader(database, clock=clock.utc),
-        logs=LogStore(tmp_path / "logs", max_bytes=1000),
+        logs=logs,
         metrics=RuntimeMetrics(started_at=NOW),
         active_attempts=lambda: 0,
+        hub=hub,
+        workers=WorkerManager(database, hub, clock=clock.utc),
+        access=AccessManager(database, clock=clock.utc),
     )
 
 

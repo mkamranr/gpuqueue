@@ -1,0 +1,37 @@
+# systemd unit for a machine that runs jobs for a daemon elsewhere; see docs/workers.md. Run
+# "gpuqueue worker join" once as this user before starting it. Do not also run gpuqueue.service here.
+[Unit]
+Description=GPUQueue worker
+Wants=network-online.target
+After=network-online.target nvidia-persistenced.service
+Conflicts=gpuqueue.service
+
+[Service]
+User=gpuqueue
+Group=gpuqueue
+StateDirectory=gpuqueue
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/gpuqueue
+Environment=HOME=/var/lib/gpuqueue
+ExecStart=/opt/gpuqueue/bin/gpuqueue worker run
+Restart=on-failure
+RestartSec=5
+# Its configuration or token must be corrected first, or another process took over.
+RestartPreventExitStatus=3
+
+# The worker stops its own jobs. Whatever is left after that is killed. Must be longer than the
+# termination grace period of any job.
+KillMode=mixed
+TimeoutStopSec=60
+
+# These also apply to jobs. Do not add PrivateDevices, which hides the GPUs, or
+# MemoryDenyWriteExecute, which breaks CUDA and compilers.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

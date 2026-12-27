@@ -9,13 +9,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from gpuqueue.config import ExecutionConfig, GPUConfig
+from gpuqueue.config import ExecutionConfig, GPUConfig, QuotaConfig
 from gpuqueue.constants import DEFAULT_PAGE_SIZE, ENV_PREFIX, PROGRESS_EVENT_INTERVAL_SECONDS
+from gpuqueue.core.estimates import RUNS_CONSIDERED, MemoryEstimate, estimate_memory
 from gpuqueue.core.lifecycle import JobLifecycle
 from gpuqueue.core.progress import ProgressTokens
+from gpuqueue.core.queue_rules import find_quota, quota_problem
+from gpuqueue.core.queue_view import PENDING_STATUSES
 from gpuqueue.core.working_dir import resolve_working_dir
 from gpuqueue.database import Database, Page, UnitOfWork
 from gpuqueue.domain import (
+    ANY_WORKER,
+    LOCAL_WORKER,
+    AttemptStatus,
     EventType,
     Job,
     JobAttempt,
@@ -37,6 +43,15 @@ from gpuqueue.logging import get_logger
 # GPUQueue assigns the device; a value from the user would contradict its accounting.
 _MANAGED_VARIABLES: Final = frozenset({"CUDA_VISIBLE_DEVICES"})
 
+_ADDED_FIELDS: Final[tuple[tuple[str, str, object], ...]] = (
+    ("", "group", None),
+    ("resources", "gpu_count", 1),
+    ("resources", "placement", "any"),
+    ("resources", "worker", None),
+    ("execution", "pausable", False),
+)
+"""Section, name, and default of the fields added to jobs since 0.3."""
+
 _NOT_REPORTING: Final = "A valid progress token for the attempt in progress is required."
 
 _log = get_logger("jobs")
@@ -46,6 +61,8 @@ _log = get_logger("jobs")
 class JobDetail:
     job: Job
     latest_attempt: JobAttempt | None
+    peak_memory_mb: int | None = None
+    """The most that the latest attempt was seen using on any one GPU."""
 
 
 def _utc_now() -> datetime:
@@ -62,6 +79,8 @@ class JobManager:
         execution: ExecutionConfig,
         gpu: GPUConfig,
         progress_tokens: ProgressTokens,
+        quotas: Mapping[str, QuotaConfig] | None = None,
+        default_worker: str = LOCAL_WORKER,
         allowed_working_dirs: Sequence[Path] = (),
         on_cancelling: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] = _utc_now,
@@ -69,12 +88,20 @@ class JobManager:
         self._database = database
         self._execution = execution
         self._gpu = gpu
+        self._quotas = quotas or {}
+        self._default_worker = default_worker
         self._progress_tokens = progress_tokens
         self._allowed_working_dirs = allowed_working_dirs
         self._on_cancelling = on_cancelling
         self._clock = clock
 
-    def submit(self, spec: JobSpec, *, idempotency_key: str | None = None) -> Job:
+    def submit(
+        self,
+        spec: JobSpec,
+        *,
+        idempotency_key: str | None = None,
+        submitted_by: str | None = None,
+    ) -> Job:
         """Check a job against server policy and queue it.
 
         Repeating a request with the same ``idempotency_key`` returns the job it created before.
@@ -95,20 +122,32 @@ class JobManager:
                 if existing is not None:
                     return existing
             job = JobLifecycle(uow, now=self._clock()).submit(
-                resolved, idempotency_key=idempotency_key, request_fingerprint=fingerprint
+                resolved,
+                idempotency_key=idempotency_key,
+                request_fingerprint=fingerprint,
+                submitted_by=submitted_by,
             )
         _log.info("job.submitted", job_id=job.id, priority=spec.priority.label)
         return job
 
     def get(self, job_id: str) -> JobDetail:
         with self._database.read() as uow:
-            return JobDetail(uow.jobs.get(job_id), uow.attempts.latest_for_job(job_id))
+            job, attempt = uow.jobs.get(job_id), uow.attempts.latest_for_job(job_id)
+            peak = uow.reservations.peak_memory_mb(attempt.id) if attempt else None
+        return JobDetail(job, attempt, peak)
+
+    def estimate_memory(self, *, name: str, group: str | None) -> MemoryEstimate:
+        with self._database.read() as uow:
+            return estimate_memory(
+                uow.reservations.list_peaks(name=name, group=group, limit=RUNS_CONSIDERED)
+            )
 
     def list(
         self,
         *,
         statuses: Collection[JobStatus] | None = None,
         priority: JobPriority | None = None,
+        group: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
@@ -118,6 +157,7 @@ class JobManager:
             return uow.jobs.list(
                 statuses=statuses,
                 priority=priority,
+                group=group,
                 created_after=created_after,
                 created_before=created_before,
                 limit=limit,
@@ -127,6 +167,11 @@ class JobManager:
     def count_by_status(self) -> dict[JobStatus, int]:
         with self._database.read() as uow:
             return uow.jobs.count_by_status()
+
+    def oldest_waiting_since(self) -> datetime | None:
+        """Return when the oldest job that waits for a GPU was submitted."""
+        with self._database.read() as uow:
+            return uow.jobs.oldest_submission(PENDING_STATUSES)
 
     def list_events(
         self, job_id: str, *, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0
@@ -142,6 +187,25 @@ class JobManager:
             job = JobLifecycle(uow, now=self._clock()).retry(job_id)
         _log.info("job.retry_accepted", job_id=job_id)
         return job
+
+    def pause(self, job_id: str) -> Job:
+        """Hold a waiting job back, or ask a running one to save its work and exit."""
+        with self._database.write() as uow:
+            job = JobLifecycle(uow, now=self._clock()).pause(job_id)
+        _log.info("job.pause_accepted", job_id=job_id, status=job.status.value)
+        return job
+
+    def resume(self, job_id: str) -> Job:
+        """Queue a paused job, or withdraw a request to pause that was not yet followed."""
+        with self._database.write() as uow:
+            job = JobLifecycle(uow, now=self._clock()).resume(job_id)
+        _log.info("job.resume_accepted", job_id=job_id, status=job.status.value)
+        return job
+
+    def pause_requested(self, attempt_id: str) -> bool:
+        """``attempt_id`` must come from ``authenticate_attempt``."""
+        with self._database.read() as uow:
+            return uow.attempts.get(attempt_id).status is AttemptStatus.PAUSING
 
     def authenticate_attempt(self, job_id: str, token: str) -> str:
         """Return the ID of the attempt in progress if ``token`` belongs to it.
@@ -220,27 +284,44 @@ class JobManager:
 
     def _check_policy(self, spec: JobSpec) -> None:
         problems: dict[str, str] = {}
+        worker = spec.resources.worker or self._default_worker
+        if worker not in (LOCAL_WORKER, ANY_WORKER):
+            with self._database.read() as uow:
+                names = [item.name for item in uow.workers.list()]
+            if worker not in names:
+                known = ", ".join([LOCAL_WORKER, ANY_WORKER, *names])
+                problems["resources.worker"] = f"must be one of: {known}"
         if spec.resources.vram_gb is None and not self._gpu.allow_unbounded_jobs:
             problems["resources.vram_gb"] = (
                 "is required because this server does not accept jobs with unknown VRAM needs"
+            )
+        quota = find_quota(self._quotas, spec.group)
+        if quota is not None and (problem := quota_problem(quota, spec.resources)) is not None:
+            problems.setdefault(
+                "resources.vram_gb" if problem.startswith("is required") else "resources", problem
             )
         if spec.execution.retries > self._execution.max_retries:
             problems["execution.retries"] = f"must not exceed {self._execution.max_retries}"
         for name in spec.environment:
             if name in _MANAGED_VARIABLES or name.startswith(ENV_PREFIX):
                 problems[f"environment.{name}"] = "is managed by GPUQueue and cannot be set"
-        # Before looking at the directory, so that the answer reveals nothing about other places.
+        if worker == LOCAL_WORKER and (problem := self._working_dir_problem(spec)) is not None:
+            problems["working_dir"] = problem
+        if problems:
+            raise InvalidJobError(problems)
+
+    def _working_dir_problem(self, spec: JobSpec) -> str | None:
+        """Look at the directory on this machine. Workers look at theirs when the job starts."""
+        # Policy first, so that the answer reveals nothing about other places.
         try:
             path = Path(resolve_working_dir(spec.working_dir, self._allowed_working_dirs))
         except ValueError as exc:
-            problems["working_dir"] = str(exc)
-        else:
-            if spec.working_dir is not None and not path.is_dir():
-                problems["working_dir"] = "is not an existing directory"
-            elif spec.working_dir is not None and not os.access(path, os.R_OK | os.X_OK):
-                problems["working_dir"] = "is not accessible to the GPUQueue daemon"
-        if problems:
-            raise InvalidJobError(problems)
+            return str(exc)
+        if spec.working_dir is not None and not path.is_dir():
+            return "is not an existing directory"
+        if spec.working_dir is not None and not os.access(path, os.R_OK | os.X_OK):
+            return "is not accessible to the GPUQueue daemon"
+        return None
 
     def _apply_defaults(self, spec: JobSpec) -> JobSpec:
         """Record the limits in force now, so a later configuration change cannot alter the job."""
@@ -254,12 +335,21 @@ class JobManager:
                 else requested.termination_grace_seconds,
             }
         )
-        return spec.model_copy(update={"execution": execution})
+        resources = spec.resources.model_copy(
+            update={"worker": spec.resources.worker or self._default_worker}
+        )
+        return spec.model_copy(update={"execution": execution, "resources": resources})
 
 
 def _fingerprint(spec: JobSpec) -> str:
     """Identify a request, so that a reused idempotency key can be told from a repeated request."""
-    canonical = json.dumps(spec.model_dump(mode="json"), sort_keys=True)
+    values = spec.model_dump(mode="json")
+    # Left out unless used, so that a request first made before an upgrade is still recognised.
+    for section, name, default in _ADDED_FIELDS:
+        target = values[section] if section else values
+        if target[name] == default:
+            del target[name]
+    canonical = json.dumps(values, sort_keys=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 

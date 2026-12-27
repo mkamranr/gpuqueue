@@ -28,6 +28,7 @@ class ComponentHealth(BaseModel):
 class HealthComponents(BaseModel):
     database: ComponentHealth
     gpu_backend: ComponentHealth
+    scheduler: ComponentHealth
 
 
 class HealthResponse(BaseModel):
@@ -61,6 +62,8 @@ class SystemInfoResponse(BaseModel):
     started_at: datetime
     uptime_seconds: float
     job_limits: JobLimits
+    default_worker: str
+    """Where jobs run that do not say: `local` or `any`."""
 
 
 class DurationResponse(BaseModel):

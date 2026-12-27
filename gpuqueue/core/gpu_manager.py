@@ -22,12 +22,17 @@ class GPUManager:
         self._database = database
 
     def list(self) -> Sequence[GPUDetail]:
-        """Return every GPU ever detected, by index."""
+        """Return every GPU ever detected, by index, those of the daemon's own machine first.
+
+        Those of removed workers are left out.
+        """
         with self._database.read() as uow:
             held = uow.reservations.list_held()
+            machines = {None, *(worker.name for worker in uow.workers.list())}
             return [
                 GPUDetail(device, [item for item in held if item.gpu_uuid == device.uuid])
-                for device in uow.gpus.list()
+                for device in sorted(uow.gpus.list(), key=lambda device: device.worker or "")
+                if device.worker in machines
             ]
 
     def get(self, gpu_uuid: str) -> GPUDetail:

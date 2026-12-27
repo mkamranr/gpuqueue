@@ -5,10 +5,18 @@ from typing import Annotated, Any, Final, Literal
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from pydantic import AwareDatetime
 
-from gpuqueue.api.auth import ReportingAttempt, require_api_key
+from gpuqueue.api.auth import (
+    Audit,
+    Caller,
+    ReportingAttempt,
+    require_job_control,
+    require_submitter,
+    require_viewer,
+)
 from gpuqueue.api.dependencies import JobManagerDependency, LogStoreDependency
-from gpuqueue.api.schemas.common import ErrorResponse
+from gpuqueue.api.schemas.common import DENIED, ErrorResponse
 from gpuqueue.api.schemas.jobs import (
+    AttemptRequestsResponse,
     EventListResponse,
     JobListResponse,
     JobResponse,
@@ -31,8 +39,8 @@ from gpuqueue.execution import LogChunk
 router = APIRouter(
     prefix="/jobs",
     tags=["jobs"],
-    dependencies=[Depends(require_api_key)],
-    responses={401: {"model": ErrorResponse}},
+    dependencies=[Depends(require_viewer)],
+    responses=DENIED,
 )
 progress_router = APIRouter(
     prefix="/jobs", tags=["jobs"], responses={401: {"model": ErrorResponse}}
@@ -44,12 +52,19 @@ _NOT_FOUND: Final[dict[int | str, dict[str, Any]]] = {404: {"model": ErrorRespon
 _CONFLICT: Final[dict[int | str, dict[str, Any]]] = {409: {"model": ErrorResponse}}
 
 
-@router.post("", status_code=status.HTTP_202_ACCEPTED, responses=_BAD_REQUEST | _CONFLICT)
+@router.post(
+    "",
+    dependencies=[Depends(require_submitter)],
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=_BAD_REQUEST | _CONFLICT,
+)
 def submit_job(
     spec: JobSpec,
     jobs: JobManagerDependency,
     request: Request,
     response: Response,
+    caller: Caller,
+    audit: Audit,
     idempotency_key: Annotated[
         str | None,
         Header(
@@ -68,7 +83,8 @@ def submit_job(
     If a request with an `Idempotency-Key` is repeated, no second job is created; the first one is
     returned in its current state.
     """
-    job = jobs.submit(spec, idempotency_key=idempotency_key)
+    job = jobs.submit(spec, idempotency_key=idempotency_key, submitted_by=caller.name)
+    audit("job.submit", job.id)
     response.headers["Location"] = request.app.url_path_for("get_job", job_id=job.id)
     return JobStatusResponse.model_validate(job)
 
@@ -81,6 +97,7 @@ def list_jobs(
         Query(alias="status", description="Repeat to match any of several states."),
     ] = None,
     priority: Literal["low", "normal", "high", "critical"] | None = None,
+    group: str | None = None,
     created_after: AwareDatetime | None = None,
     created_before: AwareDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
@@ -90,6 +107,7 @@ def list_jobs(
     page = jobs.list(
         statuses=job_status,
         priority=None if priority is None else JobPriority.from_label(priority),
+        group=group,
         created_after=created_after,
         created_before=created_before,
         limit=limit,
@@ -106,31 +124,67 @@ def get_job(job_id: str, jobs: JobManagerDependency) -> JobResponse:
 
 @router.post(
     "/{job_id}/cancel",
+    dependencies=[Depends(require_job_control)],
     status_code=status.HTTP_202_ACCEPTED,
     responses=_NOT_FOUND | _CONFLICT,
 )
-def cancel_job(job_id: str, jobs: JobManagerDependency) -> JobStatusResponse:
+def cancel_job(job_id: str, jobs: JobManagerDependency, audit: Audit) -> JobStatusResponse:
     """Request cancellation.
 
     Asynchronous: `CANCELLING` means the process may still be running. Poll the job until it is
     `CANCELLED`. A job that was never scheduled is `CANCELLED` immediately.
     """
-    return JobStatusResponse.model_validate(jobs.cancel(job_id))
+    job = jobs.cancel(job_id)
+    audit("job.cancel", job_id)
+    return JobStatusResponse.model_validate(job)
 
 
 @router.post(
     "/{job_id}/retry",
+    dependencies=[Depends(require_job_control)],
     status_code=status.HTTP_202_ACCEPTED,
     responses=_NOT_FOUND | _CONFLICT,
 )
-def retry_job(job_id: str, jobs: JobManagerDependency) -> JobStatusResponse:
+def retry_job(job_id: str, jobs: JobManagerDependency, audit: Audit) -> JobStatusResponse:
     """Queue a job that is `FAILED`, `TIMED_OUT`, or `INTERRUPTED` for another attempt.
 
     One in `RETRY_WAIT` is queued at once instead of after its delay.
 
     The job keeps its ID, and earlier attempts keep their logs.
     """
-    return JobStatusResponse.model_validate(jobs.retry(job_id))
+    job = jobs.retry(job_id)
+    audit("job.retry", job_id)
+    return JobStatusResponse.model_validate(job)
+
+
+@router.post(
+    "/{job_id}/pause",
+    dependencies=[Depends(require_job_control)],
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=_NOT_FOUND | _CONFLICT,
+)
+def pause_job(job_id: str, jobs: JobManagerDependency, audit: Audit) -> JobStatusResponse:
+    """Hold back a job that waits, or ask a running one to save its work and exit.
+
+    A running job must have been submitted as `pausable`. It is `PAUSING` until its program exits;
+    nothing forces it to. It then is `PAUSED`, holds no GPU, and starts again after `resume`.
+    """
+    job = jobs.pause(job_id)
+    audit("job.pause", job_id)
+    return JobStatusResponse.model_validate(job)
+
+
+@router.post(
+    "/{job_id}/resume",
+    dependencies=[Depends(require_job_control)],
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=_NOT_FOUND | _CONFLICT,
+)
+def resume_job(job_id: str, jobs: JobManagerDependency, audit: Audit) -> JobStatusResponse:
+    """Queue a `PAUSED` job, or let a `PAUSING` one carry on."""
+    job = jobs.resume(job_id)
+    audit("job.resume", job_id)
+    return JobStatusResponse.model_validate(job)
 
 
 @router.get("/{job_id}/events", responses=_NOT_FOUND)
@@ -158,6 +212,17 @@ def report_job_progress(
     """
     job = jobs.report_progress(attempt_id, update.model_dump(exclude_unset=True))
     return ProgressResponse.model_validate(job)
+
+
+@progress_router.get("/{job_id}/progress")
+def get_requests(
+    attempt_id: ReportingAttempt, jobs: JobManagerDependency
+) -> AttemptRequestsResponse:
+    """Ask, from inside a running job, whether it should pause.
+
+    If so, save your work and exit with code 75. Uses the same URL and token as reporting progress.
+    """
+    return AttemptRequestsResponse(pause_requested=jobs.pause_requested(attempt_id))
 
 
 @router.get("/{job_id}/logs", responses=_NOT_FOUND)

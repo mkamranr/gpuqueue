@@ -4,7 +4,10 @@ It is deliberately impossible to select through configuration, so a daemon can n
 invented hardware.
 """
 
+from collections.abc import Mapping, Sequence
+
 from gpuqueue.exceptions import HardwareError, HardwareUnavailableError
+from gpuqueue.hardware.base import cuda_environment
 from gpuqueue.hardware.models import DiscoveredGPU, DiscoveryResult, GPUMetrics
 
 
@@ -42,6 +45,9 @@ class FakeHardwareProvider:
         if device_uuid in self.failing_devices or device_uuid not in self.metrics:
             raise HardwareError(f"GPU '{device_uuid}' cannot be read.")
         return self.metrics[device_uuid]
+
+    def job_environment(self, gpu_uuids: Sequence[str]) -> Mapping[str, str]:
+        return cuda_environment(gpu_uuids)
 
     def close(self) -> None:
         self.closed = True

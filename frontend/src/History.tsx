@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePolled } from "./api";
-import { duration } from "./format";
+import { duration, gpuLabel } from "./format";
 import { Pending } from "./parts";
 import type { DayStatistics, GPUListResponse, StatisticsResponse } from "./types";
 
@@ -66,7 +66,7 @@ function Report({ data, gpus }: { data: StatisticsResponse; gpus: GPUListRespons
   const busiest = Math.max(...data.gpus.map((gpu) => gpu.job_seconds), 1);
   const name = (uuid: string) => {
     const gpu = gpus?.items.find((item) => item.uuid === uuid);
-    return gpu ? `GPU ${gpu.index}` : uuid;
+    return gpu ? gpuLabel(gpu) : uuid;
   };
   return (
     <>

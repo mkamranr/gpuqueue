@@ -48,6 +48,8 @@ jobs:
           from importlib.resources import files
           assert files('gpuqueue').joinpath('dashboard/index.html').is_file()
           "
+          venv/bin/pip install "$GITHUB_WORKSPACE/examples/plugin"
+          venv/bin/gpuqueue plugin list | grep jsonlines
 
   # Without a GPU, this proves that the image builds and that the daemon runs as locked down as
   # docker-compose.yml makes it. It says nothing about access to GPUs.
@@ -63,3 +65,11 @@ jobs:
       - run: docker exec daemon gpuqueue submit --vram 1 -- true
       - run: docker logs daemon
         if: always()
+
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/m:ro" prom/prometheus
+          test rules /m/gpuqueue-alerts.test.yml

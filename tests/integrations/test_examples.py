@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from gpuqueue.sdk import GPUQueue
-from tests.integration.conftest import endpoint  # noqa: F401 - a fixture
+from tests.integration.conftest import endpoint, gpu_uuids  # noqa: F401 - a fixture
 from tests.integration.support import KEY
 
 EXAMPLES = Path(__file__).parents[2] / "examples"

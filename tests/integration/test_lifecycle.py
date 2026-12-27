@@ -35,6 +35,8 @@ ROUTES[JobStatus.FAILED] = [*ROUTES[JobStatus.RUNNING], JobStatus.FAILED]
 ROUTES[JobStatus.TIMED_OUT] = [*ROUTES[JobStatus.RUNNING], JobStatus.TIMED_OUT]
 ROUTES[JobStatus.INTERRUPTED] = [*ROUTES[JobStatus.RUNNING], JobStatus.INTERRUPTED]
 ROUTES[JobStatus.CANCELLED] = [*ROUTES[JobStatus.CANCELLING], JobStatus.CANCELLED]
+ROUTES[JobStatus.PAUSING] = [*ROUTES[JobStatus.RUNNING], JobStatus.PAUSING]
+ROUTES[JobStatus.PAUSED] = [*ROUTES[JobStatus.PAUSING], JobStatus.PAUSED]
 ROUTES[JobStatus.RETRY_WAIT] = [*ROUTES[JobStatus.FAILED], JobStatus.RETRY_WAIT]
 
 
@@ -48,7 +50,7 @@ def bring_to(uow: UnitOfWork, now: datetime, status: JobStatus) -> Job:
     job = lifecycle.submit(SPEC)
     for target in ROUTES[status]:
         if target is JobStatus.SCHEDULED:
-            job, _ = lifecycle.schedule(job.id, expected=job.status, gpu_uuid=GPU)
+            job, _ = lifecycle.schedule(job.id, expected=job.status, gpu_uuids=[GPU])
         else:
             job = lifecycle.advance(job.id, expected=job.status, target=target)
     return job
@@ -123,7 +125,7 @@ def test_retry_creates_a_second_attempt_and_clears_progress(
             None,
         )
         add_gpu(uow, now, "GPU-b")
-        _, second = lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuid="GPU-b")
+        _, second = lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuids=["GPU-b"])
         attempts = uow.attempts.list_for_job(job.id)
     assert second.attempt_number == 2
     assert [a.status for a in attempts] == [AttemptStatus.FAILED, AttemptStatus.SCHEDULED]
@@ -139,7 +141,7 @@ def test_refused_changes_leave_no_trace(database: Database, now: datetime) -> No
         with pytest.raises(StaleStateError):
             lifecycle.advance(job.id, expected=JobStatus.STARTING, target=JobStatus.RUNNING)
         with pytest.raises(StaleStateError):
-            lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuid=GPU)
+            lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuids=[GPU])
         assert uow.jobs.get(job.id) == job
         assert event_types(uow, job.id) == before
         assert len(uow.attempts.list_for_job(job.id)) == 1
@@ -161,7 +163,7 @@ def test_misuse_is_rejected(database: Database, now: datetime) -> None:
 def test_cancellation_from_every_state(
     database: Database, now: datetime, status: JobStatus
 ) -> None:
-    immediate = {JobStatus.QUEUED, JobStatus.WAITING, JobStatus.RETRY_WAIT}
+    immediate = {JobStatus.QUEUED, JobStatus.WAITING, JobStatus.RETRY_WAIT, JobStatus.PAUSED}
     with database.write() as uow:
         job = bring_to(uow, now, status)
         before = event_types(uow, job.id)
@@ -204,6 +206,7 @@ def test_reservation_follows_the_attempt(database: Database, now: datetime) -> N
         JobStatus.SCHEDULED: ReservationStatus.PENDING,
         JobStatus.STARTING: ReservationStatus.PENDING,
         JobStatus.RUNNING: ReservationStatus.ACTIVE,
+        JobStatus.PAUSING: ReservationStatus.ACTIVE,
         # A termination request must not free the GPU.
         JobStatus.CANCELLING: ReservationStatus.RELEASING,
     }
@@ -252,6 +255,6 @@ def test_reservation_reflects_the_request(
         add_gpu(uow, now)
         lifecycle = JobLifecycle(uow, now=now)
         job = lifecycle.submit(SPEC.model_copy(update={"resources": resources}))
-        lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuid=GPU)
+        lifecycle.schedule(job.id, expected=JobStatus.QUEUED, gpu_uuids=[GPU])
         (held,) = uow.reservations.list_held()
     assert (held.reserved_memory_mb, held.exclusive) == (memory, exclusive)
