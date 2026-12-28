@@ -1,6 +1,7 @@
 """Client commands against scripted HTTP answers."""
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,14 @@ def daemon(monkeypatch: pytest.MonkeyPatch) -> Daemon:
 
     monkeypatch.setattr(support, "GPUQueue", connect)
     return daemon
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """Remove terminal colours, which Typer forces on in CI (GITHUB_ACTIONS, FORCE_COLOR)."""
+    return _ANSI.sub("", text)
 
 
 def run(*arguments: str, stdin: str | None = None) -> Any:
@@ -146,7 +155,7 @@ class TestSubmit:
     def test_mistakes(self, daemon: Daemon, arguments: list[str], message: str) -> None:
         result = run("submit", *arguments)
         assert result.exit_code == 2
-        assert message in result.stderr
+        assert message in plain(result.stderr)
         assert daemon.requests == []
 
     @pytest.mark.parametrize(
