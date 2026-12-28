@@ -5,6 +5,7 @@ import { JobPage } from "./JobPage";
 import { Jobs } from "./Jobs";
 import { Login } from "./Login";
 import { Overview } from "./Overview";
+import { Logo } from "./parts";
 import { useRoute } from "./router";
 import type { HealthResponse, IdentityResponse } from "./types";
 
@@ -103,6 +104,7 @@ function Shell({ name, onLock }: { name: string | null; onLock: (() => void) | n
     <>
       <header className="top">
         <a className="wordmark" href="#/">
+          <Logo />
           GPUQueue
         </a>
         <nav aria-label="Main">

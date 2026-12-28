@@ -9,7 +9,9 @@ description = "Open-source, self-hosted GPU workload scheduling for Python appli
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "mkamranr" }]
+maintainers = [{ name = "mkamranr" }]
 keywords = ["gpu", "scheduler", "queue", "cuda", "nvidia"]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -31,6 +33,12 @@ dependencies = [
   "typer>=0.12,<1",
   "uvicorn>=0.32,<1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/mkamranr/gpuqueue"
+Documentation = "https://github.com/mkamranr/gpuqueue/tree/main/docs"
+Issues = "https://github.com/mkamranr/gpuqueue/issues"
+Changelog = "https://github.com/mkamranr/gpuqueue/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 comfyui = ["websockets>=15,<18"]
@@ -54,7 +62,7 @@ dev = [
 path = "gpuqueue/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/frontend", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
+include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/frontend", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/NOTICE", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["gpuqueue"]

@@ -1,174 +1,211 @@
 <div align="center">
 
+<img src="docs/images/logo.svg" alt="GPUQueue logo" width="96" height="96">
+
 # GPUQueue
 
 **Every AI workload. One GPU scheduler.**
 
-A small, self-hosted daemon that queues your GPU jobs and starts each one when there is room for it.
+Self-hosted, resource-aware job scheduling for GPU workloads on Linux and NVIDIA hardware.
 
-![Version 1.0.0rc1](https://img.shields.io/badge/version-1.0.0rc1-orange)
-![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)
-![Linux and NVIDIA](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA-76b900?logo=nvidia&logoColor=white)
+[![Version](https://img.shields.io/badge/version-1.0.0rc1-orange)](CHANGELOG.md)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA-76b900?logo=nvidia&logoColor=white)](docs/installation.md)
+[![Docker](https://img.shields.io/badge/deploy-Docker-2496ed?logo=docker&logoColor=white)](#deployment-with-docker)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[Quickstart](#quickstart) · [Screenshots](#screenshots) · [Installation](docs/installation.md) · [Dashboard](docs/dashboard.md) · [Python SDK](docs/sdk.md) · [Command line](docs/cli.md) · [REST API](docs/api.md)
+[Why](#why-i-built-it) · [Benefits](#benefits) · [Deployment](#deployment-with-docker) · [Usage](#usage) · [Documentation](#documentation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img src="docs/images/dashboard-light.png" alt="The dashboard: two GPUs with the memory each job reserved, waiting jobs drawn to the same scale, and the last hour of memory use and load" width="820">
+  <img src="docs/images/dashboard-light.png" alt="GPUQueue dashboard showing GPUs, the memory reserved by each job, and the waiting queue" width="820">
 </picture>
 
 </div>
 
-> [!IMPORTANT]
-> **A release candidate, not yet validated on real NVIDIA hardware.** Tested with simulated GPUs only; see [Acceptance](docs/acceptance.md).
+## Why I built it
 
-## Why
+I run many GPU workloads on the same server: image and video generation, model experiments, training scripts, and
+services that come and go. Each of them assumed it had the GPU to itself. When two started at the same time, one of them
+crashed with an out-of-memory error, often well into a run, and I only found out later. Keeping track of what was
+running where meant SSH sessions, `nvidia-smi`, and remembering which process belonged to what.
 
-Several programs that share a GPU do not know about each other. They start whenever they like, run out of memory, and take
-each other down. With GPUQueue, each job says how much GPU memory it needs and waits until there is room.
+I wanted one place to send every GPU job to, with a scheduler that starts each job only when there is room for it,
+keeps its logs and history, and lets me check on or stop it from anywhere. No Kubernetes, no Slurm, no cloud
+service: one daemon on the machine that has the GPUs.
 
-## Features
+### How it helps me day to day
 
-- **Resource-aware:** considers both what jobs declared and what the GPU reports, including programs outside GPUQueue.
-- **Explains itself:** every waiting job records why, for each GPU.
-- **Fair:** priorities, with waiting jobs rising over time, [quotas](docs/scheduler.md#quotas) for groups of jobs, and a choice
-  of [policies](docs/scheduler.md#policies) for when small jobs may pass a large one.
-- **Several GPUs:** a job can use more than one, and gets all of them at the same moment.
-- **Several machines:** one queue can also use the GPUs of [other machines](docs/workers.md), over encrypted connections.
-- **Pausing:** programs that can save their work can [give up the GPU](docs/scheduler.md#pausing) and continue later.
-- **Learns:** measures how much memory jobs really use, and [suggests](docs/scheduler.md#memory-estimates) how much to reserve.
-- **Runs anything:** any command, unmodified. No framework or code change is needed.
-- **Fits in:** [integrations](docs/integrations.md) for PyTorch, ComfyUI, LTX-2, Hugging Face, model servers, and AI agents.
-- **Cleans up:** cancelling or timing out ends all of a job's processes, and only then is the GPU given to the next.
-- **Durable:** jobs, history, and output survive restarts and crashes.
-- **Easy to watch:** a web dashboard shows what runs, what waits and why, live output, and history.
-- **Ready to monitor:** [metrics, alerts, and a Grafana dashboard](docs/observability.md), and [webhooks](docs/plugins.md#notifications) when jobs end.
-- **Shared with care:** [keys with roles](docs/security.md#keys-and-roles), and a record of who changed what.
-- **Extensible and stable:** [plugins](docs/plugins.md) for notifications and other GPUs, and a [promise](docs/compatibility.md) not to break your scripts.
-- **Self-contained:** one daemon and one SQLite file, with nothing else to install. Dashboard, command line, Python SDK, and REST API.
+- **I submit and walk away.** Jobs queue up and start on their own as GPU memory frees up, instead of me timing them by hand.
+- **Fewer crashed runs.** Jobs declare how much GPU memory they need, so two large jobs are no longer started on top of each other.
+- **One view of the server.** The dashboard shows what is running, what is waiting and why, and live output, from my laptop.
+- **Nothing is lost.** Every job's logs, exit codes, and history survive restarts, so I can see what happened overnight.
+- **Clean stops.** Cancelling a job ends all of its processes before the GPU is handed to the next job.
+- **Scriptable.** The same operations work from the CLI, the Python SDK, and the REST API, so other tools and agents can use the GPU safely.
 
-GPUQueue **does not limit** how much memory a job really uses, so it cannot prevent every out-of-memory error.
+## Benefits
 
-## Screenshots
+| | |
+| --- | --- |
+| **Resource-aware scheduling** | Admits a job only when a GPU has enough free memory, combining what jobs declare with live NVML telemetry, including memory used by programs outside GPUQueue. |
+| **No more OOM collisions** | Logical memory reservations and exclusive GPUs stop managed jobs from being started on top of each other. |
+| **Explains every wait** | Each waiting job records, per GPU, why it cannot start yet. |
+| **Fair ordering** | Priorities with aging so nothing starves, optional quotas per group, and small jobs may pass a blocked large one. |
+| **Safe process control** | Jobs run in their own process group; cancel and timeout terminate the whole group, and the GPU is released only after termination is confirmed. |
+| **Durable and recoverable** | SQLite-backed queue, history, and logs survive restarts and crashes; running processes are reconciled on startup. |
+| **Runs anything** | Any command, unmodified: Python scripts, PyTorch, ComfyUI, model servers. No framework lock-in or code changes. |
+| **Multi-GPU and multi-machine** | A job can request several GPUs at once, and remote workers can add other machines' GPUs to the same queue. |
+| **Observable** | Web dashboard, Prometheus metrics, alert rules, Grafana dashboard, and webhooks when jobs finish. |
+| **Secure by default** | API keys with roles (`monitor`, `viewer`, `submitter`, `admin`), audit trail, argument-vector execution without a shell, non-root container. |
+| **Lightweight** | One daemon and one SQLite file. No Redis, no message broker, no Kubernetes. |
 
-From a real daemon with two **simulated** GPUs, stand-in job scripts, and made-up history.
+> [!NOTE]
+> GPUQueue reserves memory logically; it does not limit what a process actually allocates. A job that uses more than it
+> declared can still cause out-of-memory errors. Declare honestly, or use `--vram auto` to reserve from measured history.
 
-**Follow a job in the dashboard,** stop it, or try it again
+## Deployment with Docker
 
-<img src="docs/images/dashboard-job.png" alt="A running job with its progress, live output, and what happened to it" width="820">
+The recommended way to run GPUQueue on a GPU server.
 
-**Look back at how jobs ended,** and how long they waited and ran
+### 1. Prerequisites
 
-<img src="docs/images/dashboard-history.png" alt="History: jobs per day by outcome, usual wait and run times, and time jobs ran on each GPU" width="820">
+- Linux host with an NVIDIA GPU and driver
+- Docker Engine with Compose v2
+- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 
-**Use the GPUs of other machines** from the same queue. Here the second machine is simulated, too
-
-<img src="docs/images/dashboard-workers.png" alt="The dashboard with a second machine called render-box, whose GPU runs two jobs" width="820">
-
-**Submit from the command line**
-
-<img src="docs/images/queue.png" alt="Three submitted jobs: two are running and the third is waiting for GPU memory" width="820">
-
-**See every GPU and what is reserved on it**
-
-<img src="docs/images/status.png" alt="gpuqueue status showing the daemon, job counts, and two GPUs" width="820">
-
-**Ask why a job is waiting:** the reason is recorded for each GPU
-
-<img src="docs/images/waiting.png" alt="Events of a waiting job, showing required and available memory on both GPUs" width="820">
-
-**Cancel a job, and the next one starts** once the GPU is really free
-
-<img src="docs/images/cancel.png" alt="A cancelled job, after which the waiting job is running" width="820">
-
-**Follow the output live**
-
-<img src="docs/images/logs.png" alt="Submitting a job and following its output until it completes" width="820">
-
-<details>
-<summary><b>Browse the REST API</b> at <code>/api/v1/docs</code></summary>
-<br>
-<img src="docs/images/api.png" alt="Interactive reference listing all endpoints" width="820">
-</details>
-
-## Requirements
-
-A Linux machine with NVIDIA GPUs and driver, and Python 3.12 or newer. [More machines](docs/workers.md) are optional. The daemon also starts without a
-GPU, but then jobs only wait.
-
-## Installation
-
-For permanent use, [install it](docs/installation.md) as a systemd service or with Docker. To try it from a copy of the source,
-with [uv](https://docs.astral.sh/uv/):
+Verify that containers can see the GPU:
 
 ```bash
-uv sync
+docker run --rm --gpus all ubuntu nvidia-smi
 ```
 
-## Quickstart
-
-Start the daemon. It creates its database and API key, and runs until you stop it:
+### 2. Get the code and start
 
 ```bash
-uv run gpuqueue serve
+git clone https://github.com/mkamranr/gpuqueue.git
+cd gpuqueue
+docker compose up -d --build
+docker compose ps        # wait until the container is "healthy"
 ```
 
-In another terminal, check that `GPU backend` says `ok`, and submit a job. This prints its ID:
+The API and dashboard listen on port **47613**. To use another port:
 
 ```bash
-uv run gpuqueue status
+echo "GPUQUEUE_HOST_PORT=52981" > .env
+docker compose up -d
 ```
+
+### 3. Verify
 
 ```bash
-uv run gpuqueue submit --vram 1 -- nvidia-smi
+docker compose exec gpuqueue gpuqueue status      # "GPU backend: ok"
+docker compose exec gpuqueue gpuqueue gpu list    # your GPUs with memory and temperature
+docker compose exec gpuqueue gpuqueue submit --vram 1 -- nvidia-smi
+docker compose exec gpuqueue gpuqueue jobs list
 ```
+
+### 4. Open the dashboard
+
+Read the API key that was generated on first start:
 
 ```bash
-uv run gpuqueue jobs logs --follow JOB_ID
+docker compose exec gpuqueue cat /data/.local/share/gpuqueue/api_key
 ```
 
-Or watch it at <http://127.0.0.1:8765>, the [dashboard](docs/dashboard.md). Sign in with the key from
-`~/.local/share/gpuqueue/api_key`.
+Then open `http://<server>:47613/` and sign in with it. The REST API reference is at `http://<server>:47613/api/v1/docs`.
 
-If something does not work, see [Troubleshooting](docs/troubleshooting.md).
+### 5. Run your own workloads
 
-## Python
+Jobs run inside the container, which ships Python but no AI frameworks. Build the base image once, extend it with what
+your jobs need, and mount your projects:
 
 ```bash
-export GPUQUEUE_API_KEY="$(cat ~/.local/share/gpuqueue/api_key)"
+docker build -f docker/Dockerfile -t gpuqueue-base .
 ```
+
+```dockerfile
+# docker/Dockerfile.workloads
+FROM gpuqueue-base
+USER root
+RUN pip install --no-cache-dir torch
+USER gpuqueue
+```
+
+```yaml
+# docker-compose.yml
+services:
+  gpuqueue:
+    build:
+      dockerfile: docker/Dockerfile.workloads
+    volumes:
+      - data:/data
+      - /srv/projects:/srv/projects   # readable by uid 10001
+```
+
+The container's root filesystem is read-only: jobs can write to `/data`, `/tmp`, and mounted volumes.
+
+### 6. Upgrade
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The database is migrated automatically on start. Back up the `data` volume first.
+
+### Security notes
+
+- Every request needs an API key, but the daemon speaks plain HTTP. Restrict port 47613 with a firewall to trusted
+  hosts, or put a TLS reverse proxy in front of it. To allow local access only, publish it as `127.0.0.1:47613:8765`.
+- Jobs are trusted code: they run with the permissions of the container user and are not isolated from each other.
+- The container runs as a non-root user, with no capabilities and no privileged mode.
+
+See [Security](docs/security.md) for keys and roles, and [Installation](docs/installation.md) for a native systemd setup.
+
+## Usage
+
+### Command line
+
+```bash
+gpuqueue submit --name train --vram 12 --priority high --retries 2 -- python train.py
+gpuqueue submit --gpus 2 --vram 20 -- torchrun --nproc-per-node 2 train.py
+gpuqueue submit job.yaml
+gpuqueue jobs list --status running
+gpuqueue jobs logs JOB_ID --follow
+gpuqueue jobs cancel JOB_ID
+gpuqueue gpu list
+```
+
+From another machine, point the CLI at the server with `GPUQUEUE_ENDPOINT=http://<server>:47613` and
+`GPUQUEUE_API_KEY=<key>`.
+
+### Python SDK
 
 ```python
 from gpuqueue import GPUQueue
 
-with GPUQueue() as queue:
-    job = queue.submit(["nvidia-smi"], vram_gb=1)
-    print(queue.wait(job.id).status)
+with GPUQueue(endpoint="http://<server>:47613", api_key="...") as queue:
+    job = queue.submit(["python", "generate.py"], name="video", vram_gb=12)
+    result = queue.wait(job.id)
+    print(result.status)
     print(queue.get_logs(job.id).text)
 ```
 
-More in [Python SDK](docs/sdk.md).
+### Job file
 
-## Command line
-
-```bash
-gpuqueue submit --vram 12 --priority high --retries 2 -- .venv/bin/python train.py
-gpuqueue submit --gpus 2 --vram 20 -- .venv/bin/torchrun --nproc-per-node 2 train.py
-gpuqueue submit --worker any --vram 12 --working-dir /srv/project -- .venv/bin/python train.py
-gpuqueue submit job.yaml
-gpuqueue jobs list --status running
-gpuqueue jobs wait JOB_ID && echo done
-gpuqueue gpu list
+```yaml
+name: video-generation
+command: ["python", "generate.py", "--prompt", "A mountain landscape"]
+working_dir: /srv/projects/video
+resources:
+  vram_gb: 12
+priority: normal
+execution:
+  timeout_seconds: 3600
+  retries: 1
 ```
 
-More in [Command line](docs/cli.md). [`examples/`](examples) has a job file, progress reporting, pausing, priorities, a PyTorch script, a plugin,
-and a wrapper for shell scripts.
-
-## Configuration
-
-Works without any. Settings come from `~/.config/gpuqueue/config.yaml`, environment variables, and options; see
-[Configuration](docs/configuration.md).
+More examples, including progress reporting, PyTorch, and ComfyUI, are in [`examples/`](examples).
 
 ## How it works
 
@@ -183,44 +220,40 @@ flowchart LR
     worker["Workers on other machines<br>(optional)"] --> api
 ```
 
-The scheduler reserves memory before a job starts and releases it only once its processes are confirmed gone.
+1. A job is submitted with the GPU memory it needs and is stored durably.
+2. The scheduler orders jobs by priority and waiting time, and checks every GPU's free memory and existing reservations.
+3. When a GPU fits, it reserves the memory and starts the job in its own process group with `CUDA_VISIBLE_DEVICES` set.
+4. Output is written to per-attempt log files; progress, exit code, and events are recorded.
+5. When the process group has exited, the reservation is released and the next job can start.
 
-| Guide | About |
+## Documentation
+
+| Guide | Contents |
 | --- | --- |
-| [Installation](docs/installation.md) | systemd and Docker |
-| [Configuration](docs/configuration.md) | Every setting |
-| [Several machines](docs/workers.md) | Running jobs on workers |
-| [Integrations](docs/integrations.md) | PyTorch, ComfyUI, LTX-2, Hugging Face, model servers, AI agents |
-| [Dashboard](docs/dashboard.md), [Command line](docs/cli.md), [Python SDK](docs/sdk.md), [REST API](docs/api.md) | Using it |
-| [Scheduler](docs/scheduler.md), [Running jobs](docs/execution.md) | What happens to a job, and why |
-| [Architecture](docs/architecture.md) | How the code is organised |
-| [Security](docs/security.md) | Keys and roles, what is protected, and what is not |
-| [Monitoring](docs/observability.md) | Health, Prometheus, alerts, Grafana, and the log |
-| [Notifications and plugins](docs/plugins.md) | Webhooks, and writing extensions |
-| [Compatibility](docs/compatibility.md) | What stays the same between versions |
-| [Troubleshooting](docs/troubleshooting.md) | When something does not work |
+| [Installation](docs/installation.md) | Docker and native systemd setup |
+| [Configuration](docs/configuration.md) | Every setting and environment variable |
+| [Command line](docs/cli.md) · [Python SDK](docs/sdk.md) · [REST API](docs/api.md) · [Dashboard](docs/dashboard.md) | Using GPUQueue |
+| [Scheduler](docs/scheduler.md) · [Running jobs](docs/execution.md) | Admission, priorities, quotas, pausing, process lifecycle |
+| [Workers](docs/workers.md) | Adding GPUs from other machines |
+| [Integrations](docs/integrations.md) | PyTorch, ComfyUI, Hugging Face, model servers, MCP for AI agents |
+| [Monitoring](docs/observability.md) · [Plugins](docs/plugins.md) | Prometheus, Grafana, alerts, webhooks, extensions |
+| [Security](docs/security.md) | Keys and roles, threat model, remote access |
+| [Architecture](docs/architecture.md) · [Compatibility](docs/compatibility.md) | Internals and versioning promise |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems |
 
-## Security
+## Project status
 
-- GPUQueue is **not a sandbox**. Jobs run with all the permissions of the daemon's user, so run it under a dedicated,
-  non-root account.
-- The API needs a key. The main one is generated on first start and allows everything. Give others
-  [keys that allow less](docs/security.md#keys-and-roles). Whoever can submit jobs can run commands as that user, also on workers.
-- The daemon binds to loopback unless `security.allow_remote_access` is set. It speaks plain HTTP, so put a TLS proxy
-  in front of it.
-- Jobs are not isolated from each other and can read the main key.
-
-[Security](docs/security.md) has the details and explains safe remote access.
-
-## Roadmap
-
-Version 1.0 is complete except for the most important step: validation on real GPUs, and between real machines. [Changelog](CHANGELOG.md) lists the current limitations.
+Version `1.0.0rc1` is feature-complete and has passed the full acceptance scenario on a real NVIDIA RTX A6000, running in
+the Docker image. Results are tracked in [Acceptance](docs/acceptance.md), and known limitations in the
+[Changelog](CHANGELOG.md).
 
 ## Contributing
 
-See [Contributing](CONTRIBUTING.md). Reports from real GPUs are the most useful contribution at the moment. Report
-vulnerabilities [privately](SECURITY.md).
+Contributions and real-GPU test reports are welcome; see [Contributing](CONTRIBUTING.md). Please report security
+issues privately as described in [Security policy](SECURITY.md).
 
 ## License
 
-[Apache-2.0](LICENSE)
+Copyright © 2026 mkamranr.
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

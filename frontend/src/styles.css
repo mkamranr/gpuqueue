@@ -161,9 +161,16 @@ button.danger {
   border-bottom: 1px solid var(--line);
 }
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 0.55rem;
   font-weight: 760;
   font-stretch: 122%;
   text-decoration: none;
+}
+.wordmark .logo {
+  flex: none;
 }
 .top nav {
   display: flex;

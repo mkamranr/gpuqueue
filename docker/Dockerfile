@@ -10,7 +10,7 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/gpuqueue UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 # Dependencies first: they change less often than the code.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
-COPY README.md LICENSE ./
+COPY README.md LICENSE NOTICE ./
 COPY gpuqueue ./gpuqueue
 RUN uv sync --locked --no-dev --no-editable
 

@@ -2,9 +2,11 @@
 
 ## 1.0.0rc1
 
-A candidate for the first stable version. **It becomes 1.0.0 only once it has passed on real NVIDIA hardware**; see
+A candidate for the first stable version. **Passed the acceptance scenario on a real NVIDIA RTX A6000** in the Docker image; see
 [Acceptance](docs/acceptance.md).
 
+- The Docker deployment publishes the API on port 47613 by default (`GPUQUEUE_HOST_PORT` to change it).
+- New logo in the dashboard and README.
 - **[A compatibility promise](docs/compatibility.md)** for the REST API, SDK, command line, configuration, metrics, and plugins, checked by
   tests.
 - **[Keys with roles](docs/security.md#keys-and-roles):** `monitor`, `viewer`, `submitter`, and `admin`, with an optional expiry. Keys can be

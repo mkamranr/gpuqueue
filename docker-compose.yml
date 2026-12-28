@@ -13,8 +13,10 @@ services:
     # Longer than execution.termination_grace_seconds, so that jobs can end cleanly.
     stop_grace_period: 30s
     ports:
-      # This machine only. Put a TLS proxy in front before allowing others.
-      - "127.0.0.1:8765:8765"
+      # Reachable from the network on an uncommon port (override with GPUQUEUE_HOST_PORT in .env or the shell).
+      # Every request needs an API key, but traffic is plain HTTP: firewall the port to trusted hosts or put a
+      # TLS proxy in front. Use "127.0.0.1:..." instead to allow this machine only (then reach it over SSH).
+      - "0.0.0.0:${GPUQUEUE_HOST_PORT:-47613}:8765"
     volumes:
       - data:/data
       # Projects and models that jobs need, for example:

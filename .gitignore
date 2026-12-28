@@ -16,3 +16,5 @@ htmlcov/
 *.db-shm
 .idea/
 .vscode/
+.DS_Store
+scope.md

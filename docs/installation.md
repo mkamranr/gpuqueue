@@ -115,7 +115,7 @@ Mount projects and models as volumes. They must be readable, and outputs writabl
 - The `data` volume holds the database, API key, job output, and configuration (`/data/.config/gpuqueue/config.yaml`).
 - The container runs as a normal user, without capabilities, on a read-only filesystem. Jobs can write to `/data`, `/tmp`
   (in memory), and your volumes. No privileged mode is needed.
-- The port is published on `127.0.0.1` only. Read [Security](security.md#remote-access) before changing that.
+- The API is published on port `47613` of all the host's interfaces (set `GPUQUEUE_HOST_PORT` to choose another). Firewall it to trusted hosts, or change the mapping in `docker-compose.yml` to `127.0.0.1:` to allow this machine only. See [Security](security.md#remote-access) for safe remote access.
 - To use the API from the host, get the key with
   `docker compose exec gpuqueue cat /data/.local/share/gpuqueue/api_key`.
 

@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Logo } from "./parts";
 
 interface Props {
   message: string | null;
@@ -27,7 +28,10 @@ export function Login({ message, onSubmit }: Props) {
 
   return (
     <main className="login">
-      <h1>GPUQueue</h1>
+      <h1 className="wordmark">
+        <Logo size={40} />
+        GPUQueue
+      </h1>
       <form onSubmit={submit} noValidate>
         <label htmlFor="key">API key</label>
         <input

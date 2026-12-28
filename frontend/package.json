@@ -1,6 +1,8 @@
 {
   "name": "gpuqueue-dashboard",
   "private": true,
+  "author": "mkamranr",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

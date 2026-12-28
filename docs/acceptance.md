@@ -21,18 +21,18 @@ It needs about 2.5 GB of free GPU memory and changes nothing outside its tempora
 | 0.4.0 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
 | 0.5.0 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
 | 1.0.0rc1 | None: simulated GPU, `--no-cuda` | Scenario passed. **Validates no hardware** |
-| 1.0.0rc1 | Real NVIDIA GPU | **Not yet run** |
+| 1.0.0rc1 | NVIDIA RTX A6000 (49 GB), driver 595.99.02, Python 3.12.16, in the Docker image | **Passed with CUDA**, steps 1–17, 2026-12-28 |
 
-No version may be published as a stable release before it has passed on a real GPU. That is why 1.0 is a release candidate.
+No version may be published as a stable release before it has passed on a real GPU. 1.0.0rc1 has now passed on one.
 
 ## Release criteria
 
 | Criterion | State |
 | --- | --- |
-| Fresh installation works | Wheel and Docker image, tested without a GPU |
+| Fresh installation works | Docker image, on a real GPU server |
 | Quickstart is reproducible | Yes, without a GPU |
-| A test on a real NVIDIA GPU | **Open** |
-| Continuous integration is green | **Open**: the workflows have never run on GitHub |
+| A test on a real NVIDIA GPU | Passed: RTX A6000, in Docker |
+| Continuous integration is green | **Open**: full suite run on Linux (1261 passed, 5 failed, being investigated); the workflows have not yet run on GitHub |
 | systemd units | Syntax checked only; never run as services |
 | Alerts and Grafana dashboard | Tried with Prometheus and Grafana against a daemon with simulated GPUs |
 | Workers | Tested as several processes on one computer; **open** between real machines |
