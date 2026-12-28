@@ -3,7 +3,7 @@ requires = ["hatchling>=1.26,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "gpuqueue"
+name = "gpuqueue-scheduler"
 dynamic = ["version"]
 description = "Open-source, self-hosted GPU workload scheduling for Python applications on Linux/NVIDIA hardware."
 readme = "README.md"
@@ -49,7 +49,7 @@ gpuqueue = "gpuqueue.cli.main:main"
 
 [dependency-groups]
 dev = [
-  "gpuqueue[comfyui,mcp]",
+  "gpuqueue-scheduler[comfyui,mcp]",
   "httpx2>=2,<3",
   "mypy>=1.13",
   "prometheus-client>=0.21",

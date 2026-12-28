@@ -44,7 +44,7 @@ def list_plugins(output: OutputOption = OutputFormat.TEXT) -> None:
     kinds = {HARDWARE_GROUP: "gpu.backend", NOTIFIER_GROUP: "notifications"}
     found = [
         *(
-            _Plugin(kind=kinds[group], name=name, package="gpuqueue", version=__version__)
+            _Plugin(kind=kinds[group], name=name, package="gpuqueue-scheduler", version=__version__)
             for group, names in (
                 (HARDWARE_GROUP, BUILTIN_BACKENDS),
                 (NOTIFIER_GROUP, BUILTIN_NOTIFIERS),

@@ -278,6 +278,13 @@ for failure handling and settings.
 
 ## Usage
 
+To use the CLI and Python SDK from another machine, install the client from PyPI, where GPUQueue is published as
+`gpuqueue-scheduler` (`pip install gpuqueue` fetches an unrelated project):
+
+```bash
+pip install gpuqueue-scheduler
+```
+
 ### Command line
 
 ```bash

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0rc2
+
+- **Published on PyPI as `gpuqueue-scheduler`**, because the name `gpuqueue` belongs to an unrelated project. Install with
+  `pip install gpuqueue-scheduler`. The Python module (`import gpuqueue`) and the `gpuqueue` command are unchanged.
+- Releases are built automatically: Python packages on the GitHub release, and the Docker image at
+  `ghcr.io/mkamranr/gpuqueue`.
+
 ## 1.0.0rc1
 
 A candidate for the first stable version. **Passed the acceptance scenario on a real NVIDIA RTX A6000** in the Docker image; see

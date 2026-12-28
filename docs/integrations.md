@@ -19,7 +19,7 @@ already done so:
 pip install ".[comfyui,mcp]"
 ```
 
-> GPUQueue is not on PyPI. `pip install gpuqueue` would fetch a different package.
+> From PyPI, use `pip install "gpuqueue-scheduler[comfyui,mcp]"`. `pip install gpuqueue` fetches an unrelated package.
 
 > **Not yet tried on a real GPU.** What was tested, and how, is listed [below](#what-was-tested).
 
