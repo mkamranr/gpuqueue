@@ -70,6 +70,26 @@ gpuqueue worker run
 For permanent use, install [`deploy/gpuqueue-worker.service`](../deploy/gpuqueue-worker.service) like the
 [daemon's unit](installation.md#native), instead of it.
 
+### With Docker
+
+[`docker-compose.worker.yml`](../docker-compose.worker.yml) runs a worker in the same image as the daemon. It needs the NVIDIA
+Container Toolkit, like the [daemon's container](installation.md#docker):
+
+```bash
+docker compose -f docker-compose.worker.yml build
+docker compose -f docker-compose.worker.yml run --rm worker gpuqueue worker join https://gpu.example.com
+docker compose -f docker-compose.worker.yml up -d
+```
+
+- The token and the worker's data are kept in the `worker-data` volume.
+- The container uses the host's network and opens no port, so it can reach an SSH tunnel on the host's `127.0.0.1`.
+- It mounts the host's `/etc/machine-id` read-only, and keeps the host's name, so the daemon recognises it after the
+  container is recreated. Without them, a worker is identified by its data volume only, and losing that volume makes it a
+  different machine to the daemon.
+- `GPUQUEUE_WORKER_ALLOW_PLAIN_HTTP=true` in `.env` sets `worker.allow_plain_http`; mount a certificate and set
+  `GPUQUEUE_WORKER__CA_FILE` for `worker.ca_file`.
+- Jobs run inside the container, so mount their programs and data at the same paths, and extend the image with what they need.
+
 ## 4. Submit
 
 ```bash

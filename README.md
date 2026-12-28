@@ -204,20 +204,40 @@ docker compose exec gpuqueue gpuqueue worker add gpu-box-2
 
 This prints a one-time token. Keep it for the next step.
 
-### 3. Install and join on the new machine
+### 3. Start the worker on the new machine
 
-The worker machine needs an NVIDIA driver and Python 3.12+. As the user that jobs should run as:
+**With Docker (recommended).** The machine needs the NVIDIA driver, Docker with Compose v2, and the NVIDIA Container Toolkit,
+as for the [main server](#1-prerequisites):
+
+```bash
+git clone https://github.com/mkamranr/gpuqueue.git
+cd gpuqueue
+docker compose -f docker-compose.worker.yml build
+docker compose -f docker-compose.worker.yml run --rm worker gpuqueue worker join http://127.0.0.1:47613
+docker compose -f docker-compose.worker.yml up -d
+docker compose -f docker-compose.worker.yml logs -f      # "worker.connected"
+```
+
+- The `join` address is the one from step 1; paste the token when asked. It is stored in the `worker-data` volume.
+- For a private network without TLS, first run `echo "GPUQUEUE_WORKER_ALLOW_PLAIN_HTTP=true" > .env`.
+- Mount the folders that jobs use under `volumes:` in `docker-compose.worker.yml`, at the same paths as on the main
+  server. As there, jobs run inside the container: extend the image with the frameworks they need (step 5 above).
+- The container uses the host's network (it opens no port) and the host's `/etc/machine-id`, so it keeps its identity
+  when it is recreated. An SSH tunnel from step 1 must keep running on the host, for example with `autossh` or a systemd unit.
+- To upgrade: `git pull && docker compose -f docker-compose.worker.yml up -d --build`, at the same time as the main server.
+
+**Without Docker.** With the NVIDIA driver and Python 3.12+, as the user that jobs should run as:
 
 ```bash
 git clone https://github.com/mkamranr/gpuqueue.git
 cd gpuqueue
 uv sync                                              # or: python3.12 -m venv .venv && .venv/bin/pip install .
-uv run gpuqueue worker join http://127.0.0.1:47613   # the address from step 1; paste the token when asked
-uv run gpuqueue worker run                           # keep it running
+uv run gpuqueue worker join http://127.0.0.1:47613   # paste the token when asked
+uv run gpuqueue worker run
 ```
 
-For permanent use, install [`deploy/gpuqueue-worker.service`](deploy/gpuqueue-worker.service) as a systemd service instead of
-`worker run` (see [Installation](docs/installation.md#native)).
+For permanent use, install [`deploy/gpuqueue-worker.service`](deploy/gpuqueue-worker.service) as a systemd service (see
+[Installation](docs/installation.md#native)).
 
 ### 4. Check and submit
 

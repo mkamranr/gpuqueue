@@ -7,6 +7,7 @@ A candidate for the first stable version. **Passed the acceptance scenario on a 
 
 - The Docker deployment publishes the API on port 47613 by default (`GPUQUEUE_HOST_PORT` to change it).
 - New logo in the dashboard and README.
+- Workers can run in Docker with `docker-compose.worker.yml`; the README explains how to add GPU servers.
 - **[A compatibility promise](docs/compatibility.md)** for the REST API, SDK, command line, configuration, metrics, and plugins, checked by
   tests.
 - **[Keys with roles](docs/security.md#keys-and-roles):** `monitor`, `viewer`, `submitter`, and `admin`, with an optional expiry. Keys can be

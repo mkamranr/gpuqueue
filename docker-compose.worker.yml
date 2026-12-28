@@ -1,0 +1,59 @@
+# A GPUQueue worker: runs jobs on this machine's GPUs for a daemon on another machine.
+# See "Adding more GPU servers" in README.md and docs/workers.md.
+#
+#   docker compose -f docker-compose.worker.yml build
+#   docker compose -f docker-compose.worker.yml run --rm worker gpuqueue worker join <daemon address>
+#   docker compose -f docker-compose.worker.yml up -d
+#
+# Needs the NVIDIA driver and the NVIDIA Container Toolkit on this machine. Do not run it on the daemon's machine.
+name: gpuqueue-worker
+
+services:
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: gpuqueue
+    command: ["gpuqueue", "worker", "run"]
+    restart: unless-stopped
+    # The worker only connects out, so it opens no port. The host's network lets it reach an SSH tunnel on
+    # 127.0.0.1, and keeps the host's name, which is part of the worker's identity.
+    network_mode: host
+    # Reaps the processes that jobs leave behind.
+    init: true
+    # Longer than execution.termination_grace_seconds, so that jobs can end cleanly.
+    stop_grace_period: 30s
+    environment:
+      # Only for a trusted private network or VPN without TLS; see README.md.
+      GPUQUEUE_WORKER__ALLOW_PLAIN_HTTP: ${GPUQUEUE_WORKER_ALLOW_PLAIN_HTTP:-false}
+      # With a certificate from your own authority, mount it below and uncomment:
+      # GPUQUEUE_WORKER__CA_FILE: /etc/gpuqueue/ca.pem
+    volumes:
+      # Token, unsent output, and the worker's small database.
+      - worker-data:/data
+      # Identifies this machine to the daemon across container restarts and rebuilds.
+      - /etc/machine-id:/etc/machine-id:ro
+      # - ./ca.pem:/etc/gpuqueue/ca.pem:ro
+      # Programs, models, and data that jobs need, at the same paths as in the jobs, for example:
+      # - /srv/projects:/srv/projects
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # PyTorch data loaders exchange tensors through shared memory, of which the default is 64 MB.
+    shm_size: 8gb
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # The image's check asks a local daemon, which a worker does not have. Docker restarts the worker if it exits.
+    healthcheck:
+      disable: true
+
+volumes:
+  worker-data:

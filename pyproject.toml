@@ -62,7 +62,7 @@ dev = [
 path = "gpuqueue/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/frontend", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/NOTICE", "/deploy", "/docker", "/docker-compose.yml", "/alembic.ini"]
+include = ["/gpuqueue", "/tests", "/docs", "/examples", "/scripts", "/frontend", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/NOTICE", "/deploy", "/docker", "/docker-compose.yml", "/docker-compose.worker.yml", "/alembic.ini"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["gpuqueue"]
