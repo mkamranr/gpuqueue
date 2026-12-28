@@ -53,7 +53,8 @@ def test_backend(site: Path, tmp_path: Path) -> None:
     assert InstalledPlugin("gpuqueue.hardware", "testgpu", "test-backend", "1.0") in (
         installed_plugins()
     )
-    assert "testgpu  test-backend  1.0" in run("plugin", "list").stdout
+    rows = [line.split() for line in run("plugin", "list").stdout.splitlines()]
+    assert ["gpu.backend", "testgpu", "test-backend", "1.0"] in rows
 
     config = tmp_path / "config.yaml"
     config.write_text("gpu: {backend: testgpu, options: {count: 1}}")
