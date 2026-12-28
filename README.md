@@ -11,7 +11,7 @@ Self-hosted, resource-aware job scheduling for GPU workloads on Linux and NVIDIA
 [![tests](https://github.com/mkamranr/gpuqueue/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/tests.yml)
 [![lint](https://github.com/mkamranr/gpuqueue/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/lint.yml)
 [![build](https://github.com/mkamranr/gpuqueue/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.0.0rc1-orange)](CHANGELOG.md)
+[![Release](https://img.shields.io/github/v/release/mkamranr/gpuqueue?include_prereleases&sort=semver)](https://github.com/mkamranr/gpuqueue/releases)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA-76b900?logo=nvidia&logoColor=white)](docs/installation.md)
 [![Docker](https://img.shields.io/badge/deploy-Docker-2496ed?logo=docker&logoColor=white)](#deployment-with-docker)
@@ -89,6 +89,14 @@ git clone https://github.com/mkamranr/gpuqueue.git
 cd gpuqueue
 docker compose up -d --build
 docker compose ps        # wait until the container is "healthy"
+```
+
+To use the prebuilt image from a [release](https://github.com/mkamranr/gpuqueue/releases) instead of building it:
+
+```bash
+docker pull ghcr.io/mkamranr/gpuqueue:1.0.0rc1
+docker tag ghcr.io/mkamranr/gpuqueue:1.0.0rc1 gpuqueue
+docker compose up -d --no-build
 ```
 
 The API and dashboard listen on port **47613**. To use another port:
