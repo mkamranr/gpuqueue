@@ -8,6 +8,9 @@
 
 Self-hosted, resource-aware job scheduling for GPU workloads on Linux and NVIDIA hardware.
 
+[![tests](https://github.com/mkamranr/gpuqueue/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/tests.yml)
+[![lint](https://github.com/mkamranr/gpuqueue/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/lint.yml)
+[![build](https://github.com/mkamranr/gpuqueue/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mkamranr/gpuqueue/actions/workflows/build.yml)
 [![Version](https://img.shields.io/badge/version-1.0.0rc1-orange)](CHANGELOG.md)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA-76b900?logo=nvidia&logoColor=white)](docs/installation.md)
