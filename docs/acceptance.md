@@ -32,7 +32,7 @@ No version may be published as a stable release before it has passed on a real G
 | Fresh installation works | Docker image, on a real GPU server |
 | Quickstart is reproducible | Yes, without a GPU |
 | A test on a real NVIDIA GPU | Passed: RTX A6000, in Docker |
-| Continuous integration is green | **Open**: full suite run on Linux (1261 passed, 5 failed, being investigated); the workflows have not yet run on GitHub |
+| Continuous integration is green | **Open**: full suite run on Linux in Docker (1261 passed; 3 failed because `examples/cli/run.sh` lost its executable bit in that copy, 2 needed `/etc/machine-id` and now skip without it); the GitHub workflows have yet to report |
 | systemd units | Syntax checked only; never run as services |
 | Alerts and Grafana dashboard | Tried with Prometheus and Grafana against a daemon with simulated GPUs |
 | Workers | Tested as several processes on one computer; **open** between real machines |

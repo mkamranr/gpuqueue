@@ -391,6 +391,17 @@ def test_killing_a_worker_does_not_free_its_gpu(fleet: Fleet) -> None:
             os.kill(pid, signal.SIGKILL)
 
 
+def _has_machine_id() -> bool:
+    try:
+        return bool(Path("/etc/machine-id").read_text(encoding="ascii").strip())
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+@pytest.mark.skipif(
+    not _has_machine_id(),
+    reason="Without /etc/machine-id, a worker that lost its data counts as another machine",
+)
 @pytest.mark.parametrize("survives", [True, False])
 def test_a_worker_that_lost_its_data_looks_for_processes(fleet: Fleet, *, survives: bool) -> None:
     machine = fleet.machine()

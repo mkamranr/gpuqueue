@@ -38,7 +38,7 @@ On its machine, look at what `gpuqueue worker run` prints, or at `journalctl -u 
 | `CERTIFICATE_VERIFY_FAILED` | Set `worker.ca_file` to the certificate of your own authority |
 | `A valid worker token is required.` | It was removed or got a new token. `gpuqueue worker join` again |
 | `Another process has connected as worker …` | Only one machine and process can use a token. Add a second worker |
-| `… still has jobs on a different machine` | The token was used elsewhere, and jobs are still assigned there |
+| `… still has jobs on a different machine` | The token was used elsewhere, and jobs are still assigned there. A worker in a container without `/etc/machine-id` is identified by its state directory, so it also happens after that directory was lost: keep it on a volume, or mount the host's `/etc/machine-id` read-only |
 
 Jobs that were running on it stay `RUNNING` until it is back. [Why, and what to do if it never is](workers.md#when-something-breaks).
 
