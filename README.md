@@ -14,7 +14,7 @@ Self-hosted, resource-aware job scheduling for GPU workloads on Linux and NVIDIA
 [![Docker](https://img.shields.io/badge/deploy-Docker-2496ed?logo=docker&logoColor=white)](#deployment-with-docker)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[Why](#why-i-built-it) · [Benefits](#benefits) · [Deployment](#deployment-with-docker) · [Usage](#usage) · [Documentation](#documentation)
+[Why](#why-i-built-it) · [Benefits](#benefits) · [Deployment](#deployment-with-docker) · [Workers](#adding-more-gpu-servers-workers) · [Usage](#usage) · [Documentation](#documentation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
@@ -161,6 +161,89 @@ The database is migrated automatically on start. Back up the `data` volume first
 - The container runs as a non-root user, with no capabilities and no privileged mode.
 
 See [Security](docs/security.md) for keys and roles, and [Installation](docs/installation.md) for a native systemd setup.
+
+## Adding more GPU servers (workers)
+
+One GPUQueue daemon can schedule jobs on the GPUs of other machines. Each extra machine runs a **worker** that connects to the
+main daemon. There is still one queue, one dashboard, and one API: you submit everything to the main server, and GPUQueue picks
+a machine with room.
+
+```text
+              ┌──────────────────────────────┐
+  you ───────▶│ Main server: daemon, queue,  │◀──── HTTPS ──── Worker: gpu-box-2
+              │ dashboard, its own GPUs      │◀──── HTTPS ──── Worker: gpu-box-3
+              └──────────────────────────────┘
+```
+
+Workers connect out to the daemon, so they need no open port.
+
+> [!IMPORTANT]
+> - **Nothing is copied to workers.** Programs, models, and data must already exist on each worker at the paths the job uses (a shared filesystem helps).
+> - Use the **same GPUQueue version** on the daemon and every worker.
+> - **Do not** run a worker on the main server; the daemon already uses its own GPUs.
+> - Anyone who may submit jobs can run commands on every worker. One job runs on one machine.
+> - Remote workers have been tested with simulated GPUs on one machine, not yet between real machines.
+
+### 1. Make the main daemon reachable from the worker
+
+A worker refuses to send its token unencrypted to another machine. Choose one:
+
+| Option | Worker connects to |
+| --- | --- |
+| **SSH tunnel** (simplest). On the worker, keep this running: `ssh -N -L 47613:127.0.0.1:47613 user@main-server` | `http://127.0.0.1:47613` |
+| **TLS reverse proxy** (nginx, Caddy, Traefik) on the main server, forwarding to port 47613, allowing 1 MB request bodies | `https://gpu.example.com` |
+| **Trusted VPN or private network**. On the worker, set `GPUQUEUE_WORKER__ALLOW_PLAIN_HTTP=true` | `http://<main-server>:47613` |
+
+For a certificate from your own authority, set `GPUQUEUE_WORKER__CA_FILE=/path/to/ca.pem` on the worker.
+
+### 2. Create a token on the main server
+
+```bash
+docker compose exec gpuqueue gpuqueue worker add gpu-box-2
+```
+
+This prints a one-time token. Keep it for the next step.
+
+### 3. Install and join on the new machine
+
+The worker machine needs an NVIDIA driver and Python 3.12+. As the user that jobs should run as:
+
+```bash
+git clone https://github.com/mkamranr/gpuqueue.git
+cd gpuqueue
+uv sync                                              # or: python3.12 -m venv .venv && .venv/bin/pip install .
+uv run gpuqueue worker join http://127.0.0.1:47613   # the address from step 1; paste the token when asked
+uv run gpuqueue worker run                           # keep it running
+```
+
+For permanent use, install [`deploy/gpuqueue-worker.service`](deploy/gpuqueue-worker.service) as a systemd service instead of
+`worker run` (see [Installation](docs/installation.md#native)).
+
+### 4. Check and submit
+
+```bash
+docker compose exec gpuqueue gpuqueue worker list     # the new worker shows as "online" with its GPUs
+```
+
+```bash
+gpuqueue submit --worker gpu-box-2 --vram 12 --working-dir /srv/project -- python render.py   # on that machine
+gpuqueue submit --worker any --vram 12 --working-dir /srv/project -- python render.py         # wherever there is room
+gpuqueue submit --worker local --vram 12 -- python render.py                                  # on the main server
+```
+
+The dashboard shows every machine and its GPUs.
+
+### Managing workers
+
+| Command | Purpose |
+| --- | --- |
+| `gpuqueue worker list` / `worker inspect NAME` | Status, GPUs, and jobs of each worker |
+| `gpuqueue worker disable NAME` / `enable NAME` | Stop or allow new jobs; running jobs continue |
+| `gpuqueue worker renew-token NAME` | Replace a leaked token, then `worker join` again on that machine |
+| `gpuqueue worker remove NAME` | Remove a worker with no jobs (`--force` if the machine is gone for good) |
+
+If a connection breaks, jobs on the worker keep running and results are caught up afterwards. See [Workers](docs/workers.md)
+for failure handling and settings.
 
 ## Usage
 
